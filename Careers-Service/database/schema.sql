@@ -1,14 +1,31 @@
 -- =====================================================
--- THB Careers - Lược đồ CSDL MySQL 8
+-- THB Careers - Lược đồ CSDL MySQL 8 (người giữ: Bình)
+-- Trạng thái theo docs/trang-thai.md; tham số theo CLAUDE.md quy tắc 5.
 -- =====================================================
 CREATE DATABASE IF NOT EXISTS thb_careers CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE thb_careers;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS notifications, evaluations, weekly_reports, internships, lecturer_wishes,
-  interviews, applications, job_posts, job_requests, companies, students, lecturers,
+DROP TABLE IF EXISTS audit_logs, settings, notifications, evaluations, weekly_reports, internships,
+  lecturer_wishes, interviews, applications, job_posts, job_requests, companies, students, lecturers,
   internship_periods, users;
 SET FOREIGN_KEY_CHECKS = 1;
+
+-- ---------- Tham số cấu hình (không viết cứng trong code) ----------
+CREATE TABLE settings (
+  `key`       VARCHAR(50) PRIMARY KEY,
+  value       VARCHAR(100) NOT NULL,
+  description VARCHAR(255)
+);
+INSERT INTO settings (`key`, value, description) VALUES
+  ('max_open_applications', '5',  'BR-07: số đơn đang mở tối đa mỗi SV mỗi đợt'),
+  ('lecturer_quota',        '10', 'BR-10: hạn mức SV mặc định của GVHD mỗi đợt'),
+  ('max_wishes',            '2',  'BR-11: số nguyện vọng GVHD'),
+  ('weight_company',        '50', 'BR-14: trọng số điểm doanh nghiệp (%)'),
+  ('weight_lecturer',       '50', 'BR-14: trọng số điểm GVHD (%)'),
+  ('pass_score',            '5',  'BR-14: điểm tổng tối thiểu để Đạt'),
+  ('response_days',         '3',  'BR-04: hạn phản hồi yêu cầu (ngày làm việc)'),
+  ('late_weeks_alert',      '2',  'BR-12: số tuần trễ liên tiếp để cảnh báo Khoa');
 
 -- ---------- Tài khoản dùng chung ----------
 CREATE TABLE users (
@@ -21,60 +38,65 @@ CREATE TABLE users (
   created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- ---------- Đợt thực tập (Nhà trường tạo) ----------
+-- ---------- Đợt thực tập (FR-02) ----------
 CREATE TABLE internship_periods (
-  id          INT AUTO_INCREMENT PRIMARY KEY,
-  name        VARCHAR(150) NOT NULL,
-  start_date  DATE NOT NULL,
-  end_date    DATE NOT NULL,
-  status      ENUM('DRAFT','OPEN','RUNNING','CLOSED') NOT NULL DEFAULT 'DRAFT',
-  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  id                 INT AUTO_INCREMENT PRIMARY KEY,
+  name               VARCHAR(150) NOT NULL,
+  start_date         DATE NOT NULL,
+  end_date           DATE NOT NULL,
+  placement_deadline DATE NULL,             -- BR-09: hạn có nơi thực tập
+  wish_deadline      DATE NULL,             -- BR-11: hạn đăng ký GVHD
+  report_weekday     TINYINT NOT NULL DEFAULT 7, -- BR-12: hạn nộp báo cáo tuần (1 = Thứ 2 … 7 = Chủ nhật)
+  status             ENUM('DRAFT','OPEN','RUNNING','CLOSED') NOT NULL DEFAULT 'DRAFT',
+  created_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ---------- Giảng viên hướng dẫn ----------
 CREATE TABLE lecturers (
-  id          INT AUTO_INCREMENT PRIMARY KEY,
-  user_id     INT NOT NULL UNIQUE,
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  user_id       INT NOT NULL UNIQUE,
   lecturer_code VARCHAR(20) NOT NULL UNIQUE,
-  department  VARCHAR(120),
-  max_students INT NOT NULL DEFAULT 10,
+  department    VARCHAR(120),
+  max_students  INT NOT NULL DEFAULT 10,    -- BR-10: hạn mức (Khoa nâng được)
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
--- ---------- Sinh viên ----------
+-- ---------- Sinh viên (FR-03) ----------
 CREATE TABLE students (
-  id           INT AUTO_INCREMENT PRIMARY KEY,
-  user_id      INT NOT NULL UNIQUE,
-  student_code VARCHAR(20) NOT NULL UNIQUE,
-  class_name   VARCHAR(50),
-  major        VARCHAR(120),
-  phone        VARCHAR(20),
-  cv_url       VARCHAR(255),
-  skills       TEXT,
-  period_id    INT NULL,
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  user_id       INT NOT NULL UNIQUE,
+  student_code  VARCHAR(20) NOT NULL UNIQUE,
+  class_name    VARCHAR(50),
+  major         VARCHAR(120),
+  phone         VARCHAR(20),
+  cv_url        VARCHAR(255),
+  skills        TEXT,
+  period_id     INT NULL,
+  is_eligible   TINYINT(1) NOT NULL DEFAULT 1, -- cờ Đủ điều kiện (Excel)
+  is_final_year TINYINT(1) NOT NULL DEFAULT 0, -- BR-06: cờ Năm cuối (Excel)
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (period_id) REFERENCES internship_periods(id) ON DELETE SET NULL
 );
 
--- ---------- Doanh nghiệp ----------
+-- ---------- Doanh nghiệp (FR-04, BR-01, BR-18) ----------
 CREATE TABLE companies (
-  id           INT AUTO_INCREMENT PRIMARY KEY,
-  owner_user_id INT NOT NULL,                     -- tài khoản HR chính
-  name         VARCHAR(200) NOT NULL,
-  tax_code     VARCHAR(20) UNIQUE,
-  address      VARCHAR(255),
-  website      VARCHAR(150),
-  description  TEXT,
-  verify_status ENUM('PENDING','VERIFIED','REJECTED') NOT NULL DEFAULT 'PENDING',
-  created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  owner_user_id INT NOT NULL,
+  name          VARCHAR(200) NOT NULL,
+  tax_code      VARCHAR(20) UNIQUE,
+  address       VARCHAR(255),
+  website       VARCHAR(150),
+  description   TEXT,
+  verify_status ENUM('PENDING','NEED_INFO','VERIFIED','REJECTED','SUSPENDED') NOT NULL DEFAULT 'PENDING',
+  verify_note   VARCHAR(255),               -- lý do bổ sung / từ chối / tạm khóa
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (owner_user_id) REFERENCES users(id)
 );
 
--- Mentor thuộc doanh nghiệp: users.role = MENTOR, liên kết qua bảng này
 ALTER TABLE users ADD COLUMN company_id INT NULL,
   ADD CONSTRAINT fk_users_company FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE SET NULL;
 
--- ---------- Yêu cầu tuyển dụng (DN gửi trường duyệt) ----------
+-- ---------- Yêu cầu tuyển dụng (FR-05, FR-06) ----------
 CREATE TABLE job_requests (
   id           INT AUTO_INCREMENT PRIMARY KEY,
   company_id   INT NOT NULL,
@@ -86,20 +108,29 @@ CREATE TABLE job_requests (
   benefits     TEXT,
   location     VARCHAR(200),
   deadline     DATE,
-  status       ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'PENDING',
+  status       ENUM('DRAFT','SUBMITTED','REVIEWING','NEED_INFO','REJECTED','APPROVED') NOT NULL DEFAULT 'SUBMITTED',
   review_note  VARCHAR(255),
+  submitted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE,
   FOREIGN KEY (period_id) REFERENCES internship_periods(id) ON DELETE SET NULL
 );
 
--- ---------- Bài đăng (trường đăng sau khi duyệt) ----------
+-- ---------- Bài đăng (FR-06) ----------
+-- is_open là cột sinh tự động từ status để code cũ (WHERE is_open = 1) vẫn chạy.
 CREATE TABLE job_posts (
   id           INT AUTO_INCREMENT PRIMARY KEY,
   request_id   INT NOT NULL UNIQUE,
-  published_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  is_open      TINYINT(1) NOT NULL DEFAULT 1,
-  FOREIGN KEY (request_id) REFERENCES job_requests(id) ON DELETE CASCADE
+  title        VARCHAR(200) NULL,           -- tiêu đề đã biên tập (NULL = dùng của yêu cầu)
+  content      TEXT NULL,                   -- nội dung đã biên tập
+  major        VARCHAR(120) NULL,           -- BR-06: ngành được gắn
+  period_id    INT NULL,
+  status       ENUM('DRAFT','PUBLISHED','PAUSED','CLOSED') NOT NULL DEFAULT 'DRAFT',
+  is_open      TINYINT(1) AS (status = 'PUBLISHED') STORED,
+  published_at DATETIME NULL,
+  closed_at    DATETIME NULL,
+  FOREIGN KEY (request_id) REFERENCES job_requests(id) ON DELETE CASCADE,
+  FOREIGN KEY (period_id) REFERENCES internship_periods(id) ON DELETE SET NULL
 );
 
 -- ---------- Đơn ứng tuyển ----------
@@ -113,7 +144,7 @@ CREATE TABLE applications (
                NOT NULL DEFAULT 'SUBMITTED',
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_app (post_id, student_id),
+  UNIQUE KEY uq_app (post_id, student_id),   -- BR-07
   FOREIGN KEY (post_id) REFERENCES job_posts(id) ON DELETE CASCADE,
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
 );
@@ -130,50 +161,68 @@ CREATE TABLE interviews (
   FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE
 );
 
--- ---------- Nguyện vọng GVHD ----------
+-- ---------- Nguyện vọng GVHD (FR-14) ----------
 CREATE TABLE lecturer_wishes (
   id          INT AUTO_INCREMENT PRIMARY KEY,
   student_id  INT NOT NULL,
   lecturer_id INT NOT NULL,
   priority    TINYINT NOT NULL DEFAULT 1,
+  status      ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'PENDING',
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_wish_priority (student_id, priority),
+  UNIQUE KEY uq_wish_lecturer (student_id, lecturer_id),
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
   FOREIGN KEY (lecturer_id) REFERENCES lecturers(id) ON DELETE CASCADE
 );
 
--- ---------- Nơi thực tập chính thức (trong hoặc ngoài hệ thống) ----------
+-- ---------- Thực tập (trong hoặc ngoài hệ thống) ----------
+-- active_key = period_id khi thực tập còn hiệu lực, NULL khi bị từ chối/bỏ dở
+-- -> ràng buộc "mỗi SV chỉ 1 Thực tập trong 1 đợt" (BR-08) ở mức CSDL.
 CREATE TABLE internships (
   id             INT AUTO_INCREMENT PRIMARY KEY,
   student_id     INT NOT NULL,
   period_id      INT NULL,
-  application_id INT NULL,                 -- NULL nếu khai báo ngoài hệ thống
+  application_id INT NULL,
   company_id     INT NULL,
-  external_company_name VARCHAR(200),      -- khi DN ngoài hệ thống
+  external_company_name VARCHAR(200),
+  external_proof_url    VARCHAR(255),       -- BR-19: giấy tiếp nhận
+  position       VARCHAR(200),
   mentor_user_id INT NULL,
   lecturer_id    INT NULL,
   start_date     DATE,
   end_date       DATE,
   source         ENUM('SYSTEM','EXTERNAL') NOT NULL DEFAULT 'SYSTEM',
-  status         ENUM('PENDING_CONFIRM','ACTIVE','COMPLETED','CANCELLED') NOT NULL DEFAULT 'PENDING_CONFIRM',
+  status         ENUM('PENDING_CONFIRM','ACTIVE','PENDING_EVAL','FINALIZED','DROPPED','REJECTED')
+                 NOT NULL DEFAULT 'PENDING_CONFIRM',
+  status_note    VARCHAR(255),
   final_score    DECIMAL(4,2) NULL,
+  final_result   ENUM('PASS','FAIL') NULL,
+  finalized_at   DATETIME NULL,
+  finalized_by   INT NULL,
   created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  active_key     INT AS (IF(status IN ('REJECTED','DROPPED'), NULL, IFNULL(period_id, 0))) STORED,
+  UNIQUE KEY uq_student_period (student_id, active_key),
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
-  FOREIGN KEY (period_id) REFERENCES internship_periods(id) ON DELETE SET NULL,
+  -- MySQL không cho SET NULL trên cột gốc của cột sinh active_key -> giữ RESTRICT
+  FOREIGN KEY (period_id) REFERENCES internship_periods(id),
   FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE SET NULL,
   FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE SET NULL,
   FOREIGN KEY (mentor_user_id) REFERENCES users(id) ON DELETE SET NULL,
-  FOREIGN KEY (lecturer_id) REFERENCES lecturers(id) ON DELETE SET NULL
+  FOREIGN KEY (lecturer_id) REFERENCES lecturers(id) ON DELETE SET NULL,
+  FOREIGN KEY (finalized_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
 -- ---------- Báo cáo tuần ----------
 CREATE TABLE weekly_reports (
-  id              INT AUTO_INCREMENT PRIMARY KEY,
-  internship_id   INT NOT NULL,
-  week_no         INT NOT NULL,
-  content         TEXT NOT NULL,
-  file_url        VARCHAR(255),
-  submitted_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  id               INT AUTO_INCREMENT PRIMARY KEY,
+  internship_id    INT NOT NULL,
+  week_no          INT NOT NULL,
+  content          TEXT NOT NULL,
+  file_url         VARCHAR(255),
+  submitted_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  is_late          TINYINT(1) NOT NULL DEFAULT 0,
   mentor_confirmed TINYINT(1) NOT NULL DEFAULT 0,
-  mentor_note     VARCHAR(255),
+  mentor_note      VARCHAR(255),
   lecturer_comment TEXT,
   UNIQUE KEY uq_week (internship_id, week_no),
   FOREIGN KEY (internship_id) REFERENCES internships(id) ON DELETE CASCADE
@@ -203,4 +252,19 @@ CREATE TABLE notifications (
   is_read    TINYINT(1) NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- ---------- Nhật ký (NFR-06): ai, lúc nào, làm gì, lý do ----------
+CREATE TABLE audit_logs (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  actor_id    INT NULL,
+  action      VARCHAR(60) NOT NULL,
+  entity      VARCHAR(40) NOT NULL,
+  entity_id   INT NULL,
+  from_status VARCHAR(30),
+  to_status   VARCHAR(30),
+  reason      VARCHAR(255),
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_audit_entity (entity, entity_id),
+  FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL
 );
