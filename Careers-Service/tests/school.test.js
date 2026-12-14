@@ -360,14 +360,23 @@ t('BR-19: từ chối khi còn dưới 5 ngày đến hạn thì lùi hạn thê
   await q('UPDATE internship_periods SET placement_deadline = ? WHERE id = ?', [period.placement_deadline, period.id]);
 });
 
-t('Đóng bài: các đơn chưa kết thúc của bài được đóng lại (docs/trang-thai.md mục 5)', async () => {
-  const row = await one(
-    `SELECT a.post_id FROM applications a JOIN job_posts jp ON jp.id = a.post_id
-     WHERE jp.status = 'PUBLISHED' AND a.status IN ('SUBMITTED','REVIEWING','INTERVIEW') LIMIT 1`);
-  assert.ok(row, 'cần 1 bài đang xuất bản có đơn chưa kết thúc trong dữ liệu mẫu');
-  assert.equal((await call('PATCH', `/school/posts/${row.post_id}/status`, { action: 'CLOSE' })).status, 200);
+t('Đóng bài: các đơn chưa kết thúc của bài được đóng lại, đơn Trúng tuyển giữ nguyên (docs/trang-thai.md mục 5)', async () => {
+  const post = await one("SELECT id FROM job_posts WHERE status = 'PUBLISHED' LIMIT 1");
+  assert.ok(post, 'cần 1 bài đang xuất bản');
+  const free = await q(
+    `SELECT s.id FROM students s WHERE NOT EXISTS (
+       SELECT 1 FROM applications a WHERE a.post_id = ? AND a.student_id = s.id) LIMIT 2`, [post.id]);
+  assert.equal(free.length, 2, 'cần 2 SV chưa ứng tuyển bài này');
+  const add = async (studentId, status) => (await q(
+    'INSERT INTO applications (post_id, student_id, status) VALUES (?, ?, ?)', [post.id, studentId, status])).insertId;
+  const open = await add(free[0].id, 'REVIEWING');
+  const offered = await add(free[1].id, 'OFFERED');
+
+  assert.equal((await call('PATCH', `/school/posts/${post.id}/status`, { action: 'CLOSE' })).status, 200);
+  assert.equal((await one('SELECT status FROM applications WHERE id = ?', [open])).status, 'WITHDRAWN');
+  assert.equal((await one('SELECT status FROM applications WHERE id = ?', [offered])).status, 'OFFERED');
   const left = await one(
-    "SELECT COUNT(*) n FROM applications WHERE post_id = ? AND status IN ('SUBMITTED','REVIEWING','INTERVIEW')", [row.post_id]);
+    "SELECT COUNT(*) n FROM applications WHERE post_id = ? AND status IN ('SUBMITTED','REVIEWING','INTERVIEW')", [post.id]);
   assert.equal(left.n, 0);
 });
 
