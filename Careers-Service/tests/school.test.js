@@ -381,3 +381,16 @@ t('BR-10: không hạ hạn mức GVHD thấp hơn số SV đang hướng dẫn'
   assert.equal((await call('PATCH', `/school/lecturers/${an.id}/quota`, { maxStudents: Number(peak) })).status, 200);
   await call('PATCH', `/school/lecturers/${an.id}/quota`, { maxStudents: 10 });
 });
+
+t('FR-25: dashboard lọc theo GVHD và doanh nghiệp, số liệu khớp truy vấn trực tiếp', async () => {
+  const an = await one("SELECT id FROM lecturers WHERE lecturer_code = 'GV001'");
+  const direct = await one(
+    `SELECT COUNT(DISTINCT student_id) n FROM internships
+     WHERE lecturer_id = ? AND status IN ('ACTIVE','PENDING_EVAL','FINALIZED')`, [an.id]);
+  const r = await call('GET', `/school/dashboard?lecturerId=${an.id}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.students, direct.n);
+  const none = await call('GET', '/school/dashboard?companyId=99999');
+  assert.equal(none.status, 200);
+  assert.equal(none.body.students, 0);
+});

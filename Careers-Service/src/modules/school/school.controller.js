@@ -28,9 +28,15 @@ export async function dashboard(req, res) {
   await autoEndInternships();
   const periodId = idOf(req.query.periodId);
   const major = isBlank(req.query.major) ? null : String(req.query.major);
-  // Điều kiện lọc SV theo đợt/ngành, dùng lại cho mọi chỉ số
-  const sf = `(? IS NULL OR s.period_id = ?) AND (? IS NULL OR s.major = ?)`;
-  const sp = [periodId, periodId, major, major];
+  const companyId = idOf(req.query.companyId);   // FR-25: lọc theo doanh nghiệp tiếp nhận
+  const lecturerId = idOf(req.query.lecturerId); // FR-25: lọc theo GVHD
+  // Điều kiện lọc SV theo đợt/ngành/doanh nghiệp/GVHD, dùng lại cho mọi chỉ số
+  const sf = `(? IS NULL OR s.period_id = ?) AND (? IS NULL OR s.major = ?)
+    AND (? IS NULL OR EXISTS (SELECT 1 FROM internships fc WHERE fc.student_id = s.id AND fc.company_id = ?
+         AND fc.status IN ('ACTIVE','PENDING_EVAL','FINALIZED')))
+    AND (? IS NULL OR EXISTS (SELECT 1 FROM internships fl WHERE fl.student_id = s.id AND fl.lecturer_id = ?
+         AND fl.status IN ('ACTIVE','PENDING_EVAL','FINALIZED')))`;
+  const sp = [periodId, periodId, major, major, companyId, companyId, lecturerId, lecturerId];
   const one = async (sql, params = sp) => Object.values((await query(sql, params))[0])[0];
   const VALID = "('ACTIVE','PENDING_EVAL','FINALIZED')";
 
@@ -48,7 +54,8 @@ export async function dashboard(req, res) {
   // G2: thời gian từ khi DN gửi yêu cầu đến khi bài được xuất bản (ngày làm việc)
   const published = await query(
     `SELECT jr.submitted_at, jp.published_at FROM job_posts jp JOIN job_requests jr ON jr.id = jp.request_id
-     WHERE jp.published_at IS NOT NULL AND (? IS NULL OR jr.period_id = ?)`, [periodId, periodId]);
+     WHERE jp.published_at IS NOT NULL AND (? IS NULL OR jr.period_id = ?) AND (? IS NULL OR jr.company_id = ?)`,
+    [periodId, periodId, companyId, companyId]);
   const avgProcessing = published.length
     ? published.reduce((t, r) => t + businessDays(r.submitted_at, r.published_at), 0) / published.length : null;
 
