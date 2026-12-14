@@ -1,4 +1,10 @@
 /* Màn hình Nhà trường (Bình) – dùng thêm các lớp chung trong index.css */
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap'); /* font mã số, ngày giờ (man-hinh.md) */
+
+/* Mobile 360 px: cột nội dung của layout không được rộng hơn màn hình vì bảng bên trong;
+   bảng tự cuộn ngang trong .table-wrap thay vì đẩy cả trang ra ngoài. */
+.content { min-width: 0; }
+.table-wrap .table { min-width: 900px; }
 .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
 .toolbar input, .toolbar select, .period-select { width: auto; min-width: 180px; }
