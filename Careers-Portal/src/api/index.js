@@ -2,7 +2,8 @@ import api from './client.js';
 
 // Gom API theo vai trò — mỗi thành viên bổ sung phần của mình
 export const authApi = {
-  login: (email, password) => api.post('/auth/login', { email, password }),
+  login: (email, password) => api.post('/auth/login', { email, password }, { withCredentials: true }),
+  logout: () => api.post('/auth/logout', null, { withCredentials: true }),
   me: () => api.get('/auth/me'),
   registerCompany: (data) => api.post('/auth/register-company', data),
 };

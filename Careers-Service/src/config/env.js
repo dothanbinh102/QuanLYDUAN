@@ -14,6 +14,7 @@ export const env = {
   },
   jwt: {
     secret: process.env.JWT_SECRET || 'dev_secret',
-    expiresIn: process.env.JWT_EXPIRES_IN || '1d',
+    expiresIn: '15m',
+    refreshSeconds: Number(process.env.JWT_REFRESH_SECONDS || 604800),
   },
 };
