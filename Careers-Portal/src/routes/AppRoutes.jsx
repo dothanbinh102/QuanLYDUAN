@@ -6,6 +6,12 @@ import LoginPage from '../pages/auth/LoginPage.jsx';
 // Nhà trường (TV1)
 import SchoolDashboard from '../pages/school/SchoolDashboard.jsx';
 import JobRequestsPage from '../pages/school/JobRequestsPage.jsx';
+import PeriodsPage from '../pages/school/PeriodsPage.jsx';
+import StudentsPage from '../pages/school/StudentsPage.jsx';
+import CompaniesPage from '../pages/school/CompaniesPage.jsx';
+import InternshipsPage from '../pages/school/InternshipsPage.jsx';
+import ResultsPage from '../pages/school/ResultsPage.jsx';
+import AccountsPage from '../pages/school/AccountsPage.jsx';
 // Sinh viên (TV2)
 import JobListPage from '../pages/student/JobListPage.jsx';
 import MyApplicationsPage from '../pages/student/MyApplicationsPage.jsx';
@@ -23,11 +29,12 @@ export default function AppRoutes() {
         <Route path="/school" element={<AppLayout />}>
           <Route index element={<SchoolDashboard />} />
           <Route path="job-requests" element={<JobRequestsPage />} />
-          <Route path="periods" element={<Todo title="Đợt thực tập" owner="TV1" />} />
-          <Route path="students" element={<Todo title="Sinh viên" owner="TV1" />} />
-          <Route path="companies" element={<Todo title="Doanh nghiệp" owner="TV1" />} />
-          <Route path="internships" element={<Todo title="Nơi thực tập & GVHD" owner="TV1" />} />
-          <Route path="accounts" element={<Todo title="Tài khoản" owner="TV1" />} />
+          <Route path="periods" element={<PeriodsPage />} />
+          <Route path="students" element={<StudentsPage />} />
+          <Route path="companies" element={<CompaniesPage />} />
+          <Route path="internships" element={<InternshipsPage />} />
+          <Route path="results" element={<ResultsPage />} />
+          <Route path="accounts" element={<AccountsPage />} />
         </Route>
       </Route>
 
