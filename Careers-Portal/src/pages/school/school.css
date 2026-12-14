@@ -1,0 +1,33 @@
+/* Màn hình Nhà trường (Bình) – dùng thêm các lớp chung trong index.css */
+.mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+.toolbar input, .toolbar select, .period-select { width: auto; min-width: 180px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; overflow-x: auto; }
+.tab { border: 0; background: transparent; padding: 10px 14px; font: inherit; font-size: 14px; color: var(--ink-2);
+  cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+.tab.active { color: var(--ink); border-bottom-color: var(--sky); font-weight: 600; }
+.section { margin-bottom: 28px; }
+.section h2 { font-size: 17px; margin-bottom: 10px; }
+.table-wrap { overflow-x: auto; }
+.table td.actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.table td.actions select { width: auto; }
+.table tr.selected td { background: #eef8fb; }
+.note { font-size: 12px; color: var(--ink-2); }
+.warn-text { color: #8a3d0f; }
+.error-list { background: #f7dfc9; color: #8a3d0f; border-radius: 8px; padding: 12px 16px; margin: 0 0 16px; font-size: 14px; }
+.error-list li { margin: 3px 0; }
+.todo-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.todo-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--white); color: var(--ink); text-decoration: none; font-size: 14px; }
+.todo-item strong { font-size: 18px; }
+.todo-item.hot strong { color: #8a3d0f; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.kpi { display: grid; gap: 6px; align-content: start; }
+.kpi span { color: var(--ink-2); font-size: 13px; }
+.kpi strong { font-size: 28px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.kpi small { color: var(--ink-2); font-size: 12px; }
+@media (max-width: 600px) {
+  .content { padding: 18px 14px; }
+  .page-head { flex-direction: column; align-items: stretch; }
+  .toolbar input, .toolbar select, .period-select { width: 100%; }
+}

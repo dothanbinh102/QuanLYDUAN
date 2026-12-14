@@ -5,8 +5,9 @@ export const MENUS = {
     { to: '/school/periods', label: 'Đợt thực tập' },
     { to: '/school/students', label: 'Sinh viên' },
     { to: '/school/companies', label: 'Doanh nghiệp' },
-    { to: '/school/job-requests', label: 'Yêu cầu tuyển dụng' },
+    { to: '/school/job-requests', label: 'Yêu cầu & bài đăng' },
     { to: '/school/internships', label: 'Nơi thực tập & GVHD' },
+    { to: '/school/results', label: 'Chốt kết quả' },
     { to: '/school/accounts', label: 'Tài khoản' },
   ],
   STUDENT: [
