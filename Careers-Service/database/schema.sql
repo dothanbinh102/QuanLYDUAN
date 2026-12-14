@@ -25,7 +25,9 @@ INSERT INTO settings (`key`, value, description) VALUES
   ('weight_lecturer',       '50', 'BR-14: trọng số điểm GVHD (%)'),
   ('pass_score',            '5',  'BR-14: điểm tổng tối thiểu để Đạt'),
   ('response_days',         '3',  'BR-04: hạn phản hồi yêu cầu (ngày làm việc)'),
-  ('late_weeks_alert',      '2',  'BR-12: số tuần trễ liên tiếp để cảnh báo Khoa');
+  ('late_weeks_alert',      '2',  'BR-12: số tuần trễ liên tiếp để cảnh báo Khoa'),
+  ('external_extend_threshold', '5', 'BR-19: bị từ chối khi còn dưới N ngày đến hạn thì được lùi hạn'),
+  ('external_extend_days',  '5',  'BR-19: số ngày làm việc lùi thêm khi bị từ chối sát hạn');
 
 -- ---------- Tài khoản dùng chung ----------
 CREATE TABLE users (
@@ -74,6 +76,7 @@ CREATE TABLE students (
   period_id     INT NULL,
   is_eligible   TINYINT(1) NOT NULL DEFAULT 1, -- cờ Đủ điều kiện (Excel)
   is_final_year TINYINT(1) NOT NULL DEFAULT 0, -- BR-06: cờ Năm cuối (Excel)
+  placement_extended_until DATE NULL,          -- BR-19: hạn có nơi thực tập riêng của SV sau khi được lùi
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (period_id) REFERENCES internship_periods(id) ON DELETE SET NULL
 );

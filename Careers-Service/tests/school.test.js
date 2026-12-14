@@ -324,3 +324,73 @@ t('BR-20: tạo GVHD; khóa tài khoản phải có lý do, tài khoản khóa k
   assert.equal((await call('POST', '/auth/login', { email: 'gv.moi@thb.edu.vn', password: 'matkhau1' }, null)).status, 403);
   assert.equal((await call('PATCH', `/school/accounts/${school}/active`, { active: false, reason: 'x' })).status, 409);
 });
+
+// ---------- Bổ sung: BR-19, đóng bài, hạn mức ----------
+const dayStr = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toLocaleDateString('sv-SE'); };
+
+t('BR-19: từ chối khi còn dưới 5 ngày đến hạn thì lùi hạn thêm 5 ngày làm việc; còn xa hạn thì không lùi', async () => {
+  const { addBusinessDays } = await import(u('src/modules/school/school.service.js').href);
+  const period = await one("SELECT id, placement_deadline FROM internship_periods WHERE status = 'OPEN'");
+  const stu = await one(
+    `SELECT s.id FROM students s WHERE s.period_id = ? AND NOT EXISTS (
+       SELECT 1 FROM internships i WHERE i.student_id = s.id AND i.status NOT IN ('REJECTED','DROPPED')) LIMIT 1`, [period.id]);
+  assert.ok(stu, 'cần 1 SV chưa có nơi thực tập trong đợt OPEN của dữ liệu mẫu');
+  const declare = async () => (await q(
+    `INSERT INTO internships (student_id, period_id, external_company_name, external_proof_url, position, source)
+     VALUES (?, ?, 'Công ty Thử nghiệm', 'https://example.com/giay.pdf', 'Thực tập sinh', 'EXTERNAL')`, [stu.id, period.id])).insertId;
+  const reject = (id) => call('PATCH', `/school/internships/${id}/confirm`, { action: 'REJECT', reason: 'Giấy tiếp nhận không hợp lệ' });
+
+  // Sát hạn (còn 2 ngày)
+  const near = dayStr(2);
+  await q('UPDATE internship_periods SET placement_deadline = ? WHERE id = ?', [near, period.id]);
+  const r1 = await reject(await declare());
+  assert.equal(r1.status, 200);
+  const expected = addBusinessDays(near, 5);
+  assert.equal(r1.body.extendedTo, expected);
+  assert.equal(String((await one('SELECT placement_extended_until x FROM students WHERE id = ?', [stu.id])).x).slice(0, 10), expected);
+
+  // Còn xa hạn (30 ngày): không lùi
+  await q('UPDATE students SET placement_extended_until = NULL WHERE id = ?', [stu.id]);
+  await q('UPDATE internship_periods SET placement_deadline = ? WHERE id = ?', [dayStr(30), period.id]);
+  const r2 = await reject(await declare());
+  assert.equal(r2.status, 200);
+  assert.equal(r2.body.extendedTo, null);
+  assert.equal((await one('SELECT placement_extended_until x FROM students WHERE id = ?', [stu.id])).x, null);
+
+  await q('UPDATE internship_periods SET placement_deadline = ? WHERE id = ?', [period.placement_deadline, period.id]);
+});
+
+t('Đóng bài: các đơn chưa kết thúc của bài được đóng lại (docs/trang-thai.md mục 5)', async () => {
+  const row = await one(
+    `SELECT a.post_id FROM applications a JOIN job_posts jp ON jp.id = a.post_id
+     WHERE jp.status = 'PUBLISHED' AND a.status IN ('SUBMITTED','REVIEWING','INTERVIEW') LIMIT 1`);
+  assert.ok(row, 'cần 1 bài đang xuất bản có đơn chưa kết thúc trong dữ liệu mẫu');
+  assert.equal((await call('PATCH', `/school/posts/${row.post_id}/status`, { action: 'CLOSE' })).status, 200);
+  const left = await one(
+    "SELECT COUNT(*) n FROM applications WHERE post_id = ? AND status IN ('SUBMITTED','REVIEWING','INTERVIEW')", [row.post_id]);
+  assert.equal(left.n, 0);
+});
+
+t('BR-10: không hạ hạn mức GVHD thấp hơn số SV đang hướng dẫn', async () => {
+  const an = await one("SELECT id FROM lecturers WHERE lecturer_code = 'GV001'");
+  const { peak } = await one(
+    `SELECT COALESCE(MAX(n), 0) peak FROM (SELECT COUNT(*) n FROM internships
+       WHERE lecturer_id = ? AND status IN ('ACTIVE','PENDING_EVAL','FINALIZED') GROUP BY period_id) t`, [an.id]);
+  assert.ok(Number(peak) > 0, 'GV001 phải đang hướng dẫn ít nhất 1 SV trong dữ liệu mẫu');
+  assert.equal((await call('PATCH', `/school/lecturers/${an.id}/quota`, { maxStudents: Number(peak) - 1 })).status, 409);
+  assert.equal((await call('PATCH', `/school/lecturers/${an.id}/quota`, { maxStudents: Number(peak) })).status, 200);
+  await call('PATCH', `/school/lecturers/${an.id}/quota`, { maxStudents: 10 });
+});
+
+t('FR-25: dashboard lọc theo GVHD và doanh nghiệp, số liệu khớp truy vấn trực tiếp', async () => {
+  const an = await one("SELECT id FROM lecturers WHERE lecturer_code = 'GV001'");
+  const direct = await one(
+    `SELECT COUNT(DISTINCT student_id) n FROM internships
+     WHERE lecturer_id = ? AND status IN ('ACTIVE','PENDING_EVAL','FINALIZED')`, [an.id]);
+  const r = await call('GET', `/school/dashboard?lecturerId=${an.id}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.students, direct.n);
+  const none = await call('GET', '/school/dashboard?companyId=99999');
+  assert.equal(none.status, 200);
+  assert.equal(none.body.students, 0);
+});
