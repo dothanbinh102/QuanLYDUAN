@@ -27,7 +27,8 @@ export function AuthProvider({ children }) {
     return user;
   };
 
-  const logout = () => {
+  const logout = async () => {
+    await authApi.logout();
     localStorage.removeItem('token');
     setUser(null);
   };
