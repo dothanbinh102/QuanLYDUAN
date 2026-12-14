@@ -4,7 +4,8 @@ import bcrypt from 'bcryptjs';
 import { query, transaction } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import {
-  audit, autoClosePosts, autoEndInternships, businessDays, getSettings, safeNotify, toCsv,
+  addBusinessDays, audit, autoClosePosts, autoEndInternships, businessDays, closeOpenApplications, getSettings,
+  notifyPostClosed, safeNotify, toCsv,
 } from './school.service.js';
 
 const isBlank = (v) => v == null || String(v).trim() === '';
@@ -106,7 +107,7 @@ export async function dashboard(req, res) {
     // BR-09: SV chưa có nơi thực tập khi đã quá hạn của đợt
     unplacedOverdue: await one(
       `SELECT COUNT(*) FROM students s JOIN internship_periods p ON p.id = s.period_id
-       WHERE p.placement_deadline < CURDATE() AND s.is_eligible = 1 AND ${sf}
+       WHERE COALESCE(s.placement_extended_until, p.placement_deadline) < CURDATE() AND s.is_eligible = 1 AND ${sf}
          AND NOT EXISTS (SELECT 1 FROM internships i WHERE i.student_id = s.id AND i.status IN ${VALID})`),
   };
 
@@ -519,6 +520,7 @@ export async function setPostStatus(req, res) {
   const rule = POST_FLOW[req.body.action];
   if (!rule) throw new AppError('Thao tác không hợp lệ');
   const [from, to] = rule;
+  let affected = [];
   await transaction(async (c) => {
     const [[post]] = await c.execute(
       `SELECT jp.*, jr.job_type, jr.deadline, c.verify_status FROM job_posts jp
@@ -541,7 +543,9 @@ export async function setPostStatus(req, res) {
          published_at = IF(? = 'PUBLISHED' AND published_at IS NULL, NOW(), published_at),
          closed_at = IF(? = 'CLOSED', NOW(), closed_at) WHERE id = ?`, [to, to, to, post.id]);
     await audit(c, req.user.id, `POST_${req.body.action}`, 'job_post', post.id, post.status, to, req.body.reason || null);
+    if (to === 'CLOSED') affected = await closeOpenApplications(c, post.id); // đơn chưa kết thúc của bài cũng đóng
   });
+  notifyPostClosed(affected);
   res.json({ message: 'Đã cập nhật bài đăng' });
 }
 
@@ -551,7 +555,9 @@ export async function setPostStatus(req, res) {
 export async function listInternships(req, res) {
   await autoEndInternships();
   const periodId = idOf(req.query.periodId);
-  res.json(await query(
+  const { response_days: limit = 3 } = await getSettings(); // BR-19: xác nhận trong 3 ngày làm việc
+  const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const rows = await query(
     `SELECT i.*, u.full_name student_name, s.student_code, s.major, p.name period_name,
             COALESCE(c.name, i.external_company_name) company_name, lu.full_name lecturer_name
      FROM internships i
@@ -561,7 +567,10 @@ export async function listInternships(req, res) {
      LEFT JOIN lecturers l ON l.id = i.lecturer_id LEFT JOIN users lu ON lu.id = l.user_id
      WHERE (? IS NULL OR i.period_id = ?) AND (? IS NULL OR i.status = ?)
      ORDER BY FIELD(i.status,'PENDING_CONFIRM','ACTIVE','PENDING_EVAL','FINALIZED','DROPPED','REJECTED'), i.created_at DESC`,
-    [periodId, periodId, req.query.status || null, req.query.status || null]));
+    [periodId, periodId, req.query.status || null, req.query.status || null]);
+  res.json(rows.map((r) => (r.status === 'PENDING_CONFIRM'
+    ? { ...r, waiting_days: businessDays(r.created_at, now), overdue: businessDays(r.created_at, now) > limit }
+    : r)));
 }
 
 // FR-13 / BR-19: xác nhận hoặc từ chối khai báo ngoài hệ thống
@@ -570,6 +579,10 @@ export async function confirmInternship(req, res) {
   if (!['CONFIRM', 'REJECT'].includes(action)) throw new AppError('Thao tác không hợp lệ');
   const reason = action === 'REJECT' ? requireReason(req.body.reason, 'Từ chối') : null;
   const to = action === 'CONFIRM' ? 'ACTIVE' : 'REJECTED';
+  const st = await getSettings();
+  const thresholdDays = st.external_extend_threshold ?? 5; // BR-19 (tham số)
+  const extendDays = st.external_extend_days ?? 5;          // BR-19 (tham số)
+  let extendedTo = null;
   const it = await transaction(async (c) => {
     const [[row]] = await c.execute(
       `SELECT i.*, s.user_id student_user_id FROM internships i JOIN students s ON s.id = i.student_id
@@ -586,13 +599,27 @@ export async function confirmInternship(req, res) {
          WHERE a.student_id = ? AND jr.job_type = 'INTERNSHIP' AND a.status IN ('SUBMITTED','REVIEWING','INTERVIEW')`,
         [row.student_id]);
     }
-    await audit(c, req.user.id, `EXTERNAL_${action}`, 'internship', row.id, row.status, to, reason);
+    if (to === 'REJECTED') {
+      // BR-19: bị từ chối khi còn dưới N ngày đến hạn -> hạn của SV này lùi thêm M ngày làm việc
+      const [[stu]] = await c.execute(
+        `SELECT s.placement_extended_until ext, p.placement_deadline dl FROM students s
+         LEFT JOIN internship_periods p ON p.id = s.period_id WHERE s.id = ? FOR UPDATE`, [row.student_id]);
+      const current = stu?.ext || stu?.dl;
+      const today = new Date().toLocaleDateString('sv-SE');
+      if (current && (Date.parse(current) - Date.parse(today)) / 86400000 < thresholdDays) {
+        extendedTo = addBusinessDays(current > today ? current : today, extendDays);
+        await c.execute('UPDATE students SET placement_extended_until = ? WHERE id = ?', [extendedTo, row.student_id]);
+      }
+    }
+    await audit(c, req.user.id, `EXTERNAL_${action}`, 'internship', row.id, row.status, to,
+      extendedTo ? `${reason} | BR-19: lùi hạn đến ${extendedTo}` : reason);
     return row;
   });
+  const note = extendedTo ? `${reason}. Hạn có nơi thực tập của bạn được lùi đến ${extendedTo}.` : reason;
   safeNotify(it.student_user_id,
     action === 'CONFIRM' ? 'Nơi thực tập tự tìm đã được xác nhận' : 'Khai báo nơi thực tập bị từ chối',
-    reason, '/student/internship');
-  res.json({ message: 'Đã cập nhật' });
+    note, '/student/internship');
+  res.json({ message: extendedTo ? `Đã từ chối; hạn của sinh viên được lùi đến ${extendedTo}` : 'Đã cập nhật', extendedTo });
 }
 
 // Số SV đang được 1 GVHD hướng dẫn trong 1 đợt (BR-10)
@@ -612,6 +639,12 @@ export async function listLecturers(req, res) {
 export async function setLecturerQuota(req, res) {
   const max = Number(req.body.maxStudents);
   if (!Number.isInteger(max) || max < 0 || max > 100) throw new AppError('Hạn mức là số nguyên từ 0 đến 100');
+  // BR-10: không hạ hạn mức xuống thấp hơn số SV đang hướng dẫn trong bất kỳ đợt nào
+  const [{ peak } = { peak: 0 }] = await query(
+    `SELECT COALESCE(MAX(n), 0) peak FROM (
+       SELECT COUNT(*) n FROM internships WHERE lecturer_id = ? AND status IN ('ACTIVE','PENDING_EVAL','FINALIZED')
+       GROUP BY period_id) t`, [req.params.id]);
+  if (max < Number(peak)) throw new AppError(`Giảng viên đang hướng dẫn ${peak} SV, không thể hạ hạn mức xuống ${max}`, 409);
   const r = await query('UPDATE lecturers SET max_students = ? WHERE id = ?', [max, req.params.id]);
   if (!r.affectedRows) throw new AppError('Không tìm thấy giảng viên', 404);
   await audit(null, req.user.id, 'SET_QUOTA', 'lecturer', Number(req.params.id), null, String(max));
@@ -731,11 +764,16 @@ export async function approveWishes(req, res) {
       notApproved: students.size - assigned.size,
       notices: wishes.filter((w) => assigned.get(w.student_id) === w.lecturer_id)
         .map((w) => [w.student_user_id, lecUser[w.lecturer_id]]),
+      // SV không có nguyện vọng nào được duyệt -> báo để biết Khoa sẽ phân công
+      declined: [...new Map(wishes.filter((w) => !assigned.has(w.student_id)).map((w) => [w.student_id, w.student_user_id])).values()],
     };
   });
   for (const [studentUser, lecturerUser] of result.notices) {
     safeNotify(studentUser, 'Nguyện vọng GVHD của bạn đã được duyệt', null, '/student/internship');
     safeNotify(lecturerUser, 'Bạn có sinh viên mới từ nguyện vọng', null, '/lecturer');
+  }
+  for (const studentUser of result.declined) {
+    safeNotify(studentUser, 'Nguyện vọng GVHD chưa được duyệt', 'Khoa sẽ phân công giảng viên cho bạn.', '/student/internship');
   }
   res.json({
     message: `Đã duyệt ${result.approved} SV; ${result.notApproved} SV chưa được duyệt, cần phân công`,
