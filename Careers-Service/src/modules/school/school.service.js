@@ -38,6 +38,33 @@ export function businessDays(from, to) {
   return days;
 }
 
+// BR-19: cộng n ngày làm việc (T2–T6) vào ngày 'YYYY-MM-DD', trả về 'YYYY-MM-DD'
+export function addBusinessDays(dateStr, n) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  let left = n;
+  while (left > 0) {
+    d.setDate(d.getDate() + 1);
+    if (d.getDay() !== 0 && d.getDay() !== 6) left -= 1;
+  }
+  return d.toLocaleDateString('sv-SE');
+}
+
+// docs/trang-thai.md mục 5: bài đóng -> đơn chưa kết thúc của bài cũng đóng.
+// Chưa có mã "Đã đóng" cho đơn (chờ Hiếu chốt) nên dùng WITHDRAWN như BR-08. Đơn OFFERED giữ nguyên để SV còn xác nhận.
+// Trả về user_id các SV bị ảnh hưởng để gọi thông báo SAU khi transaction xong.
+export async function closeOpenApplications(conn, postId) {
+  const open = "('SUBMITTED','REVIEWING','INTERVIEW')";
+  const run = async (sql, p) => (conn ? (await conn.execute(sql, p))[0] : query(sql, p));
+  const rows = await run(
+    `SELECT DISTINCT s.user_id FROM applications a JOIN students s ON s.id = a.student_id
+     WHERE a.post_id = ? AND a.status IN ${open}`, [postId]);
+  await run(`UPDATE applications SET status = 'WITHDRAWN' WHERE post_id = ? AND status IN ${open}`, [postId]);
+  return rows.map((r) => r.user_id);
+}
+
+export const notifyPostClosed = (userIds) => userIds.forEach((u) =>
+  safeNotify(u, 'Bài đăng bạn ứng tuyển đã đóng', 'Đơn ứng tuyển của bạn vào bài này được đóng lại.', '/student/applications'));
+
 // BR-05: bài đã xuất bản tự đóng khi quá hạn nộp hoặc đủ số SV đã xác nhận.
 // Chạy "lười" mỗi khi nhà trường mở danh sách/dashboard (job hằng ngày do Toàn giữ có thể gọi lại hàm này).
 export async function autoClosePosts() {
@@ -49,6 +76,7 @@ export async function autoClosePosts() {
   for (const { id } of due) {
     await query("UPDATE job_posts SET status = 'CLOSED', closed_at = NOW() WHERE id = ? AND status = 'PUBLISHED'", [id]);
     await audit(null, null, 'AUTO_CLOSE_POST', 'job_post', id, 'PUBLISHED', 'CLOSED', 'BR-05: hết hạn hoặc đủ số lượng');
+    notifyPostClosed(await closeOpenApplications(null, id));
   }
 }
 

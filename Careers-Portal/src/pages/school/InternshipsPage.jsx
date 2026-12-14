@@ -47,7 +47,7 @@ function Internships({ periodId, lecturers }) {
     let reason = null;
     if (action === 'REJECT') { reason = askReason(`Từ chối khai báo của ${i.student_name} – lý do:`); if (!reason) return; }
     else if (!confirm(`Xác nhận ${i.student_name} thực tập tại "${i.company_name}"?`)) return;
-    act(() => schoolApi.confirmInternship(i.id, action, reason), reloadAll, false);
+    act(() => schoolApi.confirmInternship(i.id, action, reason), reloadAll, action === 'REJECT' ? undefined : false); // từ chối: hiện thông báo lùi hạn (BR-19)
   };
   const assign = (i, lecturerId) => {
     if (!lecturerId) return;
@@ -93,7 +93,8 @@ function Internships({ periodId, lecturers }) {
                   <td>{i.source === 'EXTERNAL' ? 'Tự tìm' : 'Hệ thống'}</td>
                   <td className="mono">{i.start_date ? `${dateVN(i.start_date)} – ${dateVN(i.end_date)}` : i.period_name}</td>
                   <td>{i.lecturer_name || <span className="warn-text">Chưa có</span>}</td>
-                  <td><SBadge kind="internship" value={i.status} />{i.status_note && <div className="note">{i.status_note}</div>}</td>
+                  <td><SBadge kind="internship" value={i.status} />{i.status_note && <div className="note">{i.status_note}</div>}
+                    {i.overdue && <div className="note warn-text">Quá hạn xác nhận ({i.waiting_days} ngày làm việc)</div>}</td>
                   <td className="actions">
                     {i.status === 'PENDING_CONFIRM' && <>
                       <button className="btn sm primary" onClick={() => confirmExternal(i, 'CONFIRM')}>Xác nhận</button>
