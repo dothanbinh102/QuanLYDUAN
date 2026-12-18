@@ -15,6 +15,9 @@ import AccountsPage from '../pages/school/AccountsPage.jsx';
 // Sinh viên (TV2)
 import JobListPage from '../pages/student/JobListPage.jsx';
 import MyApplicationsPage from '../pages/student/MyApplicationsPage.jsx';
+import StudentProfilePage from '../pages/student/StudentProfilePage.jsx';
+import StudentInternshipPage from '../pages/student/StudentInternshipPage.jsx';
+import StudentReportsPage from '../pages/student/StudentReportsPage.jsx';
 // Doanh nghiệp + GVHD (TV3)
 import CompanyRequestsPage from '../pages/company/CompanyRequestsPage.jsx';
 import ApplicantsPage from '../pages/company/ApplicantsPage.jsx';
@@ -42,9 +45,9 @@ export default function AppRoutes() {
         <Route path="/student" element={<AppLayout />}>
           <Route index element={<JobListPage />} />
           <Route path="applications" element={<MyApplicationsPage />} />
-          <Route path="internship" element={<Todo title="Thực tập của tôi" owner="TV2" />} />
-          <Route path="reports" element={<Todo title="Báo cáo tuần" owner="TV2" />} />
-          <Route path="profile" element={<Todo title="Hồ sơ & CV" owner="TV2" />} />
+          <Route path="internship" element={<StudentInternshipPage />} />
+          <Route path="reports" element={<StudentReportsPage />} />
+          <Route path="profile" element={<StudentProfilePage />} />
         </Route>
       </Route>
 

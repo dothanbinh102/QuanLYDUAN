@@ -13,7 +13,7 @@ import notificationRoutes from './modules/common/notification.routes.js';
 const app = express();
 app.use(cors({ origin: env.clientUrl, credentials: true }));
 app.use(express.json());
-app.use(morgan('dev'));
+app.use(morgan('dev', { skip: (req) => req.path.startsWith('/api/student/cv/download/') }));
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.use('/api/auth', authRoutes);
