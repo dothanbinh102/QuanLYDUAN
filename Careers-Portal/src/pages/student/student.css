@@ -1,0 +1,20 @@
+.student-stack { display: grid; gap: 16px; min-width: 0; }
+.student-stack .page-head { flex-wrap: wrap; margin-bottom: 0; }
+.student-stack h2 { font-size: 18px; }
+.student-stack .form { margin: 0; }
+.student-stack .student-feedback { margin: 0; overflow-wrap: anywhere; }
+.student-stack .student-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.student-stack .student-details { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 155px),1fr)); gap: 14px; margin: 0; }
+.student-details dt { color: var(--ink-2); font-size: 13px; }
+.student-details dd { margin: 5px 0 0; overflow-wrap: anywhere; }
+.student-stack .student-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.student-stack .student-list { padding-left: 22px; margin: 0; }
+.student-stack .student-list li + li { margin-top: 8px; }
+.student-stack .student-results { grid-template-columns: repeat(auto-fit,minmax(min(100%, 295px),1fr)); }
+.student-stack details > summary { cursor: pointer; }
+.student-stack .student-filter { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+.student-stack .student-card { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.student-stack .student-card > p { margin: 0; }
+@media (max-width: 600px) {
+  .student-stack .student-filter { grid-template-columns: 1fr; }
+}

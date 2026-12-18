@@ -57,7 +57,18 @@ export const schoolApi = {
 export const studentApi = {
   profile: () => api.get('/student/profile'),
   updateProfile: (data) => api.put('/student/profile', data),
-  posts: (q) => api.get('/student/posts', { params: { q } }),
+  posts: (params) => api.get('/student/posts', { params }),
+  uploadCV: (file) => api.put('/student/profile/cv', file, { headers: { 'Content-Type': 'application/pdf' } }),
+  cvLink: async () => {
+    const { path } = await api.get('/student/profile/cv-link');
+    return api.getUri({ url: path });
+  },
+  internships: () => api.get('/student/internships'),
+  declareExternal: (data) => api.post('/student/internships/external', data),
+  wishes: () => api.get('/student/lecturer-wishes'),
+  saveWishes: (lecturerIds) => api.put('/student/lecturer-wishes', { lecturerIds }),
+  reports: () => api.get('/student/weekly-reports'),
+  submitReport: (data) => api.post('/student/weekly-reports', data),
   applications: () => api.get('/student/applications'),
   apply: (postId, coverLetter) => api.post('/student/applications', { postId, coverLetter }),
   withdraw: (id) => api.patch(`/student/applications/${id}/withdraw`),
