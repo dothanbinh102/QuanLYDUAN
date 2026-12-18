@@ -18,6 +18,7 @@ r.get('/applications', h(c.myApplications));
 r.post('/applications', h(c.apply));
 r.patch('/applications/:id/withdraw', h(c.withdraw));
 r.patch('/applications/:id/accept', h(c.acceptOffer));
+r.patch('/applications/:id/decline', h(c.declineOffer));
 r.get('/internships', h(c.getInternships));
 r.post('/internships/external', h(c.declareExternal));
 r.get('/lecturer-wishes', h(c.getWishes));

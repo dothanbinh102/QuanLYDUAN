@@ -136,14 +136,18 @@ CREATE TABLE job_posts (
   FOREIGN KEY (period_id) REFERENCES internship_periods(id) ON DELETE SET NULL
 );
 
--- ---------- Đơn ứng tuyển ----------
+-- ---------- Đơn ứng tuyển (docs/trang-thai.md mục 4) ----------
+-- SUBMITTED Đã nộp · REVIEWING Đang xét · INTERVIEW Mời phỏng vấn · OFFERED Trúng tuyển
+-- ACCEPTED Đã xác nhận (bài FULLTIME hiển thị "Đã nhận việc", BR-17) · REJECTED Không đạt
+-- WITHDRAWN Rút đơn (SV tự rút) · DECLINED SV từ chối offer · CLOSED Đã đóng (hệ thống tự đóng, BR-05/BR-08)
+-- Migration cho CSDL cũ: database/migrations/001_application_declined_closed.sql
 CREATE TABLE applications (
   id           INT AUTO_INCREMENT PRIMARY KEY,
   post_id      INT NOT NULL,
   student_id   INT NOT NULL,
   cover_letter TEXT,
   cv_url       VARCHAR(255),
-  status       ENUM('SUBMITTED','REVIEWING','INTERVIEW','OFFERED','REJECTED','WITHDRAWN','ACCEPTED')
+  status       ENUM('SUBMITTED','REVIEWING','INTERVIEW','OFFERED','REJECTED','WITHDRAWN','ACCEPTED','DECLINED','CLOSED')
                NOT NULL DEFAULT 'SUBMITTED',
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

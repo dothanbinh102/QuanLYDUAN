@@ -38,7 +38,8 @@ npm install
 copy .env.example .env     # đặt DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true, đổi JWT_SECRET
 npm run db:init            # tạo CSDL thb_careers
 npm run db:seed            # dữ liệu mẫu (giả lập)
-npm test                   # 37 test: 15 của Toàn + 22 của Bình
+npm run db:migrate         # CSDL đã có dữ liệu: cập nhật lên schema mới (không xóa dữ liệu)
+npm test                   # 57 test
 npm run dev                # http://localhost:5000
 ```
 
@@ -68,6 +69,7 @@ npm run dev                # http://localhost:5173
 | FR-24 | Chốt kết quả | điểm = DN × w1 + GVHD × w2, thiếu điểm thì chặn và nêu phần thiếu; đã chốt thì khóa; mở khóa bắt buộc lý do; xem nhật ký |
 | FR-25 | Tổng quan | 9 chỉ số (mẫu số 0 hiện "—"), lọc theo đợt, việc cần xử lý, xuất Excel (CSV) DS sinh viên và kết quả |
 | BR-20 | Tài khoản | tạo GVHD, khóa (bắt buộc lý do) / mở mọi tài khoản, không tự khóa mình |
+| F (đơn ứng tuyển) | Đơn của tôi (SV) | chốt mã `DECLINED` (SV từ chối), `CLOSED` (Đã đóng); "Đã nhận việc" = `ACCEPTED` + `FULLTIME`; API + nút **Từ chối offer**; migration 001; test 401/403/404/409 |
 
 CSDL (phần Bình giữ), file `Careers-Service/database/schema.sql`:
 - Trạng thái đủ theo `docs/trang-thai.md` cho doanh nghiệp, yêu cầu, bài đăng, thực tập.
@@ -88,7 +90,7 @@ CSDL (phần Bình giữ), file `Careers-Service/database/schema.sql`:
 
 **Hiếu (Sinh viên, đăng nhập, trạng thái đơn):**
 1. `student.listPosts` chưa lọc BR-06. Nay đã có `job_posts.major`, `job_posts.period_id`, `students.is_final_year` để lọc.
-2. Thiếu mã đơn "Đã đóng". Khi Khoa xác nhận nơi thực tập ngoài, các đơn thực tập đang mở tạm đổi sang `WITHDRAWN`. Nếu Hiếu thêm mã `CLOSED` thì báo Bình để sửa enum.
+2. ~~Thiếu mã đơn "Đã đóng"~~ → **Đã chốt (18/12/2026)**: thêm `CLOSED` (Đã đóng) và `DECLINED` (SV từ chối); mọi chỗ hệ thống tự đóng đơn đã đổi từ `WITHDRAWN` sang `CLOSED`, `WITHDRAWN` chỉ còn cho SV tự rút. "Đã nhận việc" giữ `ACCEPTED` + `FULLTIME`. Hiếu xem lại `student.controller.js` (hàm `declineOffer`, `acceptOffer`) và `MyApplicationsPage.jsx`.
 3. `ui.jsx` (`Badge`) chưa có nhãn cho mã mới: `NEED_INFO`, `DRAFT`, `PENDING_EVAL`, `FINALIZED`, `DROPPED`, `SUSPENDED`. Màn hình Nhà trường dùng nhãn riêng trong `pages/school/common.jsx`.
 4. `registerCompany` vẫn tạo HR `is_active = 1`. Theo BR-20 nên để 0; Khoa bấm Xác minh sẽ tự kích hoạt.
 5. API đăng ký nguyện vọng: ghi vào `lecturer_wishes (student_id, lecturer_id, priority)`, unique theo (SV, thứ tự) và (SV, GV).
@@ -97,3 +99,4 @@ CSDL (phần Bình giữ), file `Careers-Service/database/schema.sql`:
 1. `job_requests.status` mặc định nay là `SUBMITTED` (trước là `PENDING`), có thêm `DRAFT`, `REVIEWING`, `NEED_INFO`. HR cần API "gửi lại" `NEED_INFO → SUBMITTED` và có thể lưu `DRAFT`.
 2. Lý do xác minh DN nằm ở `companies.verify_note`; lý do yêu cầu ở `job_requests.review_note`.
 3. `weekly_reports.is_late` đã có cho job BR-12. Job hằng ngày có thể gọi `autoClosePosts()` và `autoEndInternships()` trong `school.service.js`.
+4. Đơn có thêm mã `DECLINED` / `CLOSED`. Đã sửa 1 dòng trong `company.controller.js` (kiểm tra trùng giờ phỏng vấn bỏ qua đơn `DECLINED`/`CLOSED`). Màn hình Ứng viên hiện nhãn "SV từ chối" / "Đã đóng" qua `Badge`; HR nhận thông báo khi SV từ chối offer.

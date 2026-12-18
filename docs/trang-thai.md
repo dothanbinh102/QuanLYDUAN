@@ -54,6 +54,21 @@ DN không sửa bài trực tiếp, chỉ gửi đề nghị sửa/đóng.
 
 Cơ hội loại **Việc làm**: Trúng tuyển → **Đã nhận việc** (không tạo Thực tập, không GVHD, không báo cáo tuần, không tính BR-08).
 
+Mã lưu trong cột `applications.status` (chốt ngày 18/12/2026, migration `001_application_declined_closed.sql`):
+
+| Trạng thái | Mã | Ai đổi | Ghi chú |
+|---|---|---|---|
+| Đã nộp | `SUBMITTED` | SV | |
+| Đang xét | `REVIEWING` | HR | |
+| Mời phỏng vấn | `INTERVIEW` | HR | |
+| Trúng tuyển | `OFFERED` | HR | |
+| Không đạt | `REJECTED` | HR | cuối |
+| Rút đơn | `WITHDRAWN` | SV | cuối; **chỉ** khi SV tự rút |
+| Đã xác nhận | `ACCEPTED` | SV | cuối; bài thực tập tạo Thực tập |
+| Đã nhận việc | `ACCEPTED` + `job_requests.job_type = 'FULLTIME'` | SV | cuối; **không có mã riêng**, giao diện tự đổi nhãn |
+| SV từ chối | `DECLINED` | SV | cuối; API `PATCH /api/student/applications/:id/decline` (lý do không bắt buộc, ghi `audit_logs`, báo HR) |
+| Đã đóng | `CLOSED` | Hệ thống | cuối; SV xác nhận nơi khác (BR-08), bài đóng / đủ người (BR-05), Khoa duyệt nơi thực tập ngoài |
+
 Ví dụ bước chuyển trái phép phải test: Không đạt → Đang xét.
 
 ## 5. Phân công GVHD của sinh viên – FR-14, FR-15, BR-10, BR-11
