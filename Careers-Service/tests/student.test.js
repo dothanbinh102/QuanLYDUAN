@@ -165,6 +165,32 @@ scenario('FR-12 / BR-08: hai offer xác nhận đồng thời chỉ tạo một 
   assert.equal(apps.filter((item) => [a, b].includes(item.id) && item.auto_closed === 1).length, 1);
 });
 
+scenario('FR-26 / BR-05 / BR-17: suất việc làm cuối đóng offer còn lại và không tạo thực tập', async () => {
+  const postId = await post('Việc làm một suất', { type: 'FULLTIME' });
+  await query('UPDATE job_requests jr JOIN job_posts jp ON jp.request_id = jr.id SET jr.quantity = 1 WHERE jp.id = ?', [postId]);
+  await query('UPDATE students SET is_final_year = 1 WHERE id IN (?,?)', [student.id, other.id]);
+  const countInternships = () => one('SELECT COUNT(*) total FROM internships WHERE student_id IN (?,?)', [student.id, other.id]);
+  const before = await countInternships();
+  const first = await application(postId, student.id, 'OFFERED');
+  const second = await application(postId, other.id, 'OFFERED');
+  const identities = [[student.user_id, 'STUDENT'], [other.user_id, 'STUDENT']];
+  const responses = await Promise.all([first, second].map((id, index) =>
+    call('PATCH', '/applications/' + id + '/accept', undefined, identities[index])));
+  assert.deepEqual(responses.map((response) => response.status).sort(), [200, 409]);
+  const winner = responses.findIndex((response) => response.status === 200);
+  const loser = 1 - winner;
+  const ids = [first, second];
+  assert.equal((await responses[winner].json()).message, 'Đã xác nhận nhận việc');
+  const winnerApps = await (await call('GET', '/applications', undefined, identities[winner])).json();
+  const loserApps = await (await call('GET', '/applications', undefined, identities[loser])).json();
+  assert.equal(winnerApps.find((item) => item.id === ids[winner]).status, 'ACCEPTED');
+  const closed = loserApps.find((item) => item.id === ids[loser]);
+  assert.equal(closed.auto_closed, 1);
+  assert.equal(closed.status, 'WITHDRAWN');
+  assert.equal((await one('SELECT status FROM job_posts WHERE id = ?', [postId])).status, 'CLOSED');
+  assert.deepEqual(await countInternships(), before);
+});
+
 scenario('FR-13 / BR-19: lưu giấy tiếp nhận và trạng thái chờ', async () => {
   const payload = { companyName: 'Công ty Demo', proofUrl: 'https://example.test/giay.pdf', startDate: '2026-12-20', endDate: '2027-02-05' };
   await query('DELETE FROM internships WHERE student_id = ? AND period_id = ?', [other.id, period]);

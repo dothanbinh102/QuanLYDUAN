@@ -155,8 +155,20 @@ export async function withdraw(req, res) {
   res.json({ message: 'Đã rút đơn' });
 }
 
+async function acceptWithRetry(work) {
+  // NFR-08: khi MySQL rollback vì deadlock, đánh giá lại offer trong transaction mới.
+  for (let retries = 0; ; retries += 1) {
+    try {
+      return await transaction(work);
+    } catch (error) {
+      if (error.code !== 'ER_LOCK_DEADLOCK') throw error;
+      if (retries === 2) throw new AppError('Vị trí đang được xử lý. Vui lòng tải lại và thử lại.', 409);
+    }
+  }
+}
+
 export async function acceptOffer(req, res) {
-  const type = await transaction(async (conn) => {
+  const type = await acceptWithRetry(async (conn) => {
     // BR-08 / NFR-08: mọi yêu cầu xác nhận của cùng SV phải qua khóa này.
     const s = await currentStudent(req.user.id, conn);
     const app = await ownedApplication(conn, req, s);
@@ -192,12 +204,13 @@ export async function acceptOffer(req, res) {
         "UPDATE job_posts SET status = 'CLOSED', closed_at = NOW() WHERE id = ? AND status = 'PUBLISHED'", [app.post_id]);
       if (closed.affectedRows) {
         await audit(conn, req.user.id, 'POST_FILLED', 'job_posts', app.post_id, 'PUBLISHED', 'CLOSED', 'Đủ số lượng xác nhận');
-        const [remaining] = await conn.execute(
-          "SELECT id, status FROM applications WHERE post_id = ? AND status IN ('SUBMITTED','REVIEWING','INTERVIEW') FOR UPDATE", [app.post_id]);
-        for (const other of remaining) {
-          await conn.execute("UPDATE applications SET status = 'WITHDRAWN' WHERE id = ?", [other.id]);
-          await audit(conn, req.user.id, 'APPLICATION_CLOSE_OTHER', 'applications', other.id, other.status, 'WITHDRAWN', 'Bài đăng đã đủ số lượng');
-        }
+      }
+      // BR-05: đủ người thì đóng mọi đơn còn mở, kể cả offer chưa xác nhận.
+      const [remaining] = await conn.execute(
+        `SELECT id, status FROM applications WHERE post_id = ? AND status IN (${openStatuses}) FOR UPDATE`, [app.post_id]);
+      for (const other of remaining) {
+        await conn.execute("UPDATE applications SET status = 'WITHDRAWN' WHERE id = ?", [other.id]);
+        await audit(conn, req.user.id, 'APPLICATION_CLOSE_OTHER', 'applications', other.id, other.status, 'WITHDRAWN', 'Bài đăng đã đủ số lượng');
       }
     }
     return app.job_type;
