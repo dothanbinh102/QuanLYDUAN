@@ -50,7 +50,7 @@ export function addBusinessDays(dateStr, n) {
 }
 
 // docs/trang-thai.md mục 5: bài đóng -> đơn chưa kết thúc của bài cũng đóng.
-// Chưa có mã "Đã đóng" cho đơn (chờ Hiếu chốt) nên dùng WITHDRAWN như BR-08. Đơn OFFERED giữ nguyên để SV còn xác nhận.
+// Đơn chuyển Đã đóng (CLOSED) như BR-08. Đơn OFFERED giữ nguyên để SV còn xác nhận hoặc từ chối.
 // Trả về user_id các SV bị ảnh hưởng để gọi thông báo SAU khi transaction xong.
 export async function closeOpenApplications(conn, postId) {
   const open = "('SUBMITTED','REVIEWING','INTERVIEW')";
@@ -58,7 +58,7 @@ export async function closeOpenApplications(conn, postId) {
   const rows = await run(
     `SELECT DISTINCT s.user_id FROM applications a JOIN students s ON s.id = a.student_id
      WHERE a.post_id = ? AND a.status IN ${open}`, [postId]);
-  await run(`UPDATE applications SET status = 'WITHDRAWN' WHERE post_id = ? AND status IN ${open}`, [postId]);
+  await run(`UPDATE applications SET status = 'CLOSED' WHERE post_id = ? AND status IN ${open}`, [postId]);
   return rows.map((r) => r.user_id);
 }
 

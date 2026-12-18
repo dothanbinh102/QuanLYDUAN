@@ -163,7 +163,7 @@ export async function scheduleInterview(req, res) {
       `SELECT iv.scheduled_at FROM interviews iv
        JOIN applications ap ON ap.id = iv.application_id
        WHERE ap.student_id = ? AND iv.result = 'PENDING'
-         AND ap.status NOT IN ('REJECTED','WITHDRAWN')
+         AND ap.status NOT IN ('REJECTED','WITHDRAWN','DECLINED','CLOSED')
          AND ABS(TIMESTAMPDIFF(MINUTE, iv.scheduled_at, ?)) < ?
        LIMIT 1`, [a.student_id, at, INTERVIEW_SLOT_MINUTES]);
     if (clash) throw new AppError(`Sinh viên đã có lịch phỏng vấn lúc ${clash.scheduled_at}`, 409);

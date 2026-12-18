@@ -13,7 +13,7 @@ export default function MyApplicationsPage() {
     <DataState loading={loading} error={error} empty={!data?.length}>
       {data?.map((item) => <article key={item.id} className="card student-card">
         <div className="student-row"><h2>{item.title}</h2>
-          <Badge value={item.auto_closed ? 'Đã đóng' : item.job_type === 'FULLTIME' && item.status === 'ACCEPTED' ? 'Đã nhận việc' : item.status} />
+          <Badge value={item.job_type === 'FULLTIME' && item.status === 'ACCEPTED' ? 'HIRED' : item.status} />
         </div>
         <p className="muted">{item.company_name} · {jobType[item.job_type]} · Nộp ngày {localDate(item.created_at)}</p>
         {item.interview_at && <div className="student-stack">
@@ -28,6 +28,12 @@ export default function MyApplicationsPage() {
             onClick={() => {
               if (window.confirm('Xác nhận nhận vị trí này?')) action.run(() => studentApi.accept(item.id), reload);
             }}>{item.job_type === 'FULLTIME' ? 'Xác nhận nhận việc' : 'Xác nhận nơi thực tập'}</button>}
+          {item.status === 'OFFERED' && <button className="btn ghost sm" disabled={action.busy}
+            onClick={() => {
+              // Trúng tuyển -> SV từ chối (docs/trang-thai.md mục 4); lý do không bắt buộc
+              const reason = window.prompt('Từ chối offer này? Thao tác không hoàn tác được.\nLý do (có thể để trống):', '');
+              if (reason !== null) action.run(() => studentApi.decline(item.id, reason.trim() || undefined), reload);
+            }}>Từ chối offer</button>}
         </div>
       </article>)}
     </DataState>

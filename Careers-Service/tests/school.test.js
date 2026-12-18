@@ -373,7 +373,7 @@ t('Đóng bài: các đơn chưa kết thúc của bài được đóng lại, �
   const offered = await add(free[1].id, 'OFFERED');
 
   assert.equal((await call('PATCH', `/school/posts/${post.id}/status`, { action: 'CLOSE' })).status, 200);
-  assert.equal((await one('SELECT status FROM applications WHERE id = ?', [open])).status, 'WITHDRAWN');
+  assert.equal((await one('SELECT status FROM applications WHERE id = ?', [open])).status, 'CLOSED');
   assert.equal((await one('SELECT status FROM applications WHERE id = ?', [offered])).status, 'OFFERED');
   const left = await one(
     "SELECT COUNT(*) n FROM applications WHERE post_id = ? AND status IN ('SUBMITTED','REVIEWING','INTERVIEW')", [post.id]);

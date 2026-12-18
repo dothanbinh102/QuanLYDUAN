@@ -47,7 +47,7 @@ export async function dashboard(req, res) {
   const apps = await one(`SELECT COUNT(*) FROM applications a JOIN students s ON s.id = a.student_id WHERE ${sf}`);
   const offered = await one(
     `SELECT COUNT(*) FROM applications a JOIN students s ON s.id = a.student_id
-     WHERE a.status IN ('OFFERED','ACCEPTED') AND ${sf}`);
+     WHERE a.status IN ('OFFERED','ACCEPTED','DECLINED') AND ${sf}`); // đã từng Trúng tuyển
   const appStudents = await one(
     `SELECT COUNT(DISTINCT a.student_id) FROM applications a JOIN students s ON s.id = a.student_id WHERE ${sf}`);
 
@@ -82,7 +82,7 @@ export async function dashboard(req, res) {
   const avgScore = await one(
     `SELECT AVG(i.final_score) FROM internships i JOIN students s ON s.id = i.student_id
      WHERE i.status = 'FINALIZED' AND ${sf}`);
-  // Tỷ lệ nhận việc (Should): CSDL chưa có mã "Đã nhận việc" -> tạm dùng ACCEPTED trên bài loại FULLTIME
+  // Tỷ lệ nhận việc (Should): "Đã nhận việc" = ACCEPTED trên bài loại FULLTIME (BR-17, migration 001)
   const jobSeekers = await one(
     `SELECT COUNT(DISTINCT a.student_id) FROM applications a JOIN students s ON s.id = a.student_id
      JOIN job_posts jp ON jp.id = a.post_id JOIN job_requests jr ON jr.id = jp.request_id
@@ -598,11 +598,10 @@ export async function confirmInternship(req, res) {
     if (row.status !== 'PENDING_CONFIRM') throw new AppError(`Không thể xác nhận thực tập ở trạng thái ${row.status}`, 409);
     await c.execute('UPDATE internships SET status = ?, status_note = ? WHERE id = ?', [to, reason, row.id]);
     if (to === 'ACTIVE') {
-      // BR-08: SV đã có nơi -> các đơn thực tập còn mở bị đóng.
-      // CSDL chưa có mã "Đã đóng" cho đơn (chờ Hiếu chốt) -> tạm dùng WITHDRAWN.
+      // BR-08: SV đã có nơi -> các đơn thực tập còn mở chuyển Đã đóng (CLOSED).
       await c.execute(
         `UPDATE applications a JOIN job_posts jp ON jp.id = a.post_id JOIN job_requests jr ON jr.id = jp.request_id
-         SET a.status = 'WITHDRAWN'
+         SET a.status = 'CLOSED'
          WHERE a.student_id = ? AND jr.job_type = 'INTERNSHIP' AND a.status IN ('SUBMITTED','REVIEWING','INTERVIEW')`,
         [row.student_id]);
     }

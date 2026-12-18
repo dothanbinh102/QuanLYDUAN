@@ -18,7 +18,7 @@ Khi code liên quan một quy tắc, ghi mã quy tắc trong comment hoặc tên
 
 Đọc `package.json` và code hiện có trước khi viết; làm theo quy ước đang dùng thay vì thêm thư viện hay cấu trúc mới.
 
-Mã trạng thái đơn ứng tuyển trong code ↔ tài liệu: `SUBMITTED` Đã nộp · `REVIEWING` Đang xét · `INTERVIEW` Mời phỏng vấn · `OFFERED` Trúng tuyển · `ACCEPTED` Đã xác nhận · `REJECTED` Không đạt · `WITHDRAWN` Rút đơn. Tài liệu còn có "SV từ chối", "Đã đóng" (tự đóng khi SV nhận nơi khác) và "Đã nhận việc" (cơ hội Việc làm) – nếu code chưa có mã cho các trạng thái này thì báo người giữ CSDL (Bình) trước khi thêm.
+Mã trạng thái đơn ứng tuyển trong code ↔ tài liệu: `SUBMITTED` Đã nộp · `REVIEWING` Đang xét · `INTERVIEW` Mời phỏng vấn · `OFFERED` Trúng tuyển · `ACCEPTED` Đã xác nhận · `REJECTED` Không đạt · `WITHDRAWN` Rút đơn (chỉ SV tự rút) · `DECLINED` SV từ chối · `CLOSED` Đã đóng (hệ thống tự đóng). "Đã nhận việc" = `ACCEPTED` trên bài `FULLTIME`, không có mã riêng. Chi tiết ở `docs/trang-thai.md` mục 4.
 
 ## Quy tắc bắt buộc
 1. **Phân quyền ở backend cho mọi API** theo ma trận mục 4 và BR-16: GVHD chỉ thấy SV mình hướng dẫn; doanh nghiệp chỉ thấy đơn và SV liên quan bài của mình; CV chỉ chia sẻ khi SV nộp đơn. Sai quyền trả 403, chưa đăng nhập trả 401.

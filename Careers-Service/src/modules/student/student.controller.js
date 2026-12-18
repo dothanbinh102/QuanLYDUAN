@@ -1,6 +1,6 @@
 import { query, transaction } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
-import { audit } from '../school/school.service.js';
+import { audit, safeNotify } from '../school/school.service.js';
 
 const openStatuses = "'SUBMITTED','REVIEWING','INTERVIEW','OFFERED'";
 const inScope = `((jr.job_type = 'INTERNSHIP' AND s.is_eligible = 1 AND ip.status = 'OPEN'
@@ -117,8 +117,7 @@ export async function myApplications(req, res) {
     `SELECT a.id, a.status, a.created_at, a.updated_at, COALESCE(jp.title,jr.title) title,
             jr.job_type, c.name company_name, iv.scheduled_at interview_at,
             iv.mode interview_mode, iv.location interview_location, iv.note interview_note,
-            EXISTS(SELECT 1 FROM audit_logs al WHERE al.entity = 'applications'
-                   AND al.entity_id = a.id AND al.action = 'APPLICATION_CLOSE_OTHER') auto_closed
+            (a.status = 'CLOSED') auto_closed
      FROM applications a JOIN job_posts jp ON jp.id = a.post_id
      JOIN job_requests jr ON jr.id = jp.request_id JOIN companies c ON c.id = jr.company_id
      LEFT JOIN interviews iv ON iv.id = (SELECT i.id FROM interviews i WHERE i.application_id = a.id
@@ -190,10 +189,10 @@ export async function acceptOffer(req, res) {
          AND jr.job_type = 'INTERNSHIP' AND COALESCE(jp.period_id,jr.period_id) = ?
          AND a.status IN (${openStatuses}) FOR UPDATE`, [s.id, app.id, app.period_id]);
       for (const other of others) {
-        // Schema hiện dùng WITHDRAWN cho đơn đóng, theo luồng xác nhận của Nhà trường.
-        await conn.execute("UPDATE applications SET status = 'WITHDRAWN' WHERE id = ?", [other.id]);
+        // BR-08: đơn thực tập còn mở của SV -> Đã đóng (CLOSED).
+        await conn.execute("UPDATE applications SET status = 'CLOSED' WHERE id = ?", [other.id]);
         await audit(conn, req.user.id, 'APPLICATION_CLOSE_OTHER', 'applications', other.id,
-          other.status, 'WITHDRAWN', 'Đã xác nhận nơi thực tập khác');
+          other.status, 'CLOSED', 'Đã xác nhận nơi thực tập khác');
       }
     }
     // BR-17: việc làm kết thúc tại xác nhận, không tạo hồ sơ thực tập.
@@ -209,13 +208,35 @@ export async function acceptOffer(req, res) {
       const [remaining] = await conn.execute(
         `SELECT id, status FROM applications WHERE post_id = ? AND status IN (${openStatuses}) FOR UPDATE`, [app.post_id]);
       for (const other of remaining) {
-        await conn.execute("UPDATE applications SET status = 'WITHDRAWN' WHERE id = ?", [other.id]);
-        await audit(conn, req.user.id, 'APPLICATION_CLOSE_OTHER', 'applications', other.id, other.status, 'WITHDRAWN', 'Bài đăng đã đủ số lượng');
+        await conn.execute("UPDATE applications SET status = 'CLOSED' WHERE id = ?", [other.id]);
+        await audit(conn, req.user.id, 'APPLICATION_CLOSE_OTHER', 'applications', other.id, other.status, 'CLOSED', 'Bài đăng đã đủ số lượng');
       }
     }
     return app.job_type;
   });
   res.json({ message: type === 'FULLTIME' ? 'Đã xác nhận nhận việc' : 'Đã xác nhận nơi thực tập' });
+}
+
+// docs/trang-thai.md mục 4: Trúng tuyển -> SV từ chối (DECLINED), chỉ SV chủ đơn, trạng thái cuối.
+// Lý do không bắt buộc; lưu vào audit_logs (NFR-06). Không tạo Thực tập, không đóng đơn khác.
+export async function declineOffer(req, res) {
+  const reason = optionalText(req.body?.reason, 255, 'Lý do');
+  const app = await transaction(async (conn) => {
+    const s = await currentStudent(req.user.id, conn);
+    const a = await ownedApplication(conn, req, s);
+    if (a.status !== 'OFFERED') throw new AppError('Chỉ từ chối được đơn đang ở trạng thái Trúng tuyển', 409);
+    await conn.execute("UPDATE applications SET status = 'DECLINED' WHERE id = ?", [a.id]);
+    await audit(conn, req.user.id, 'APPLICATION_DECLINE', 'applications', a.id, a.status, 'DECLINED',
+      reason || 'Sinh viên từ chối offer');
+    const [hr] = await conn.execute(
+      "SELECT id FROM users WHERE company_id = ? AND role = 'COMPANY' AND is_active = 1", [a.company_id]);
+    return { ...a, hr };
+  });
+  // Báo HR sau khi transaction xong; lỗi thông báo không làm hỏng thao tác chính (NFR-05).
+  for (const { id } of app.hr) {
+    safeNotify(id, 'Sinh viên từ chối offer', app.title + (reason ? ' – ' + reason : ''), '/company/applicants');
+  }
+  res.json({ message: 'Đã từ chối offer' });
 }
 
 export async function getInternships(req, res) {

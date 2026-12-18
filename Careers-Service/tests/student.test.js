@@ -163,6 +163,58 @@ scenario('FR-12 / BR-08: hai offer xác nhận đồng thời chỉ tạo một 
   assert.equal(total, 1);
   const apps = await (await call('GET', '/applications')).json();
   assert.equal(apps.filter((item) => [a, b].includes(item.id) && item.auto_closed === 1).length, 1);
+  assert.equal(apps.filter((item) => [a, b].includes(item.id) && item.status === 'CLOSED').length, 1, 'BR-08: đơn còn lại -> Đã đóng');
+});
+
+scenario('docs/trang-thai.md mục 4: Trúng tuyển -> SV từ chối (DECLINED), chặn bước chuyển trái phép', async () => {
+  const postId = await post('Offer từ chối');
+  const id = await application(postId, student.id, 'OFFERED');
+  const path = '/applications/' + id + '/decline';
+  // 401 / 403: chưa đăng nhập, sai vai trò, SV khác
+  assert.equal((await call('PATCH', path, {}, null)).status, 401);
+  assert.equal((await call('PATCH', path, {}, [company.id, 'COMPANY'])).status, 403);
+  assert.equal((await call('PATCH', path, {}, [other.user_id, 'STUDENT'])).status, 403);
+  assert.equal((await call('PATCH', '/applications/99999999/decline', {})).status, 404);
+  assert.equal((await call('PATCH', path, { reason: 'x'.repeat(256) })).status, 400);
+  // Cho đơn Trúng tuyển, khi SV từ chối, thì đơn thành DECLINED, ghi nhật ký, HR được báo
+  const declined = await call('PATCH', path, { reason: 'Đã có nơi gần nhà' });
+  assert.equal(declined.status, 200, await declined.clone().text());
+  assert.equal((await declined.json()).message, 'Đã từ chối offer');
+  assert.equal((await one('SELECT status FROM applications WHERE id = ?', [id])).status, 'DECLINED');
+  const log = await one(`SELECT actor_id, from_status, to_status, reason FROM audit_logs
+    WHERE entity = 'applications' AND entity_id = ? AND action = 'APPLICATION_DECLINE'`, [id]);
+  assert.deepEqual(log, { actor_id: student.user_id, from_status: 'OFFERED', to_status: 'DECLINED', reason: 'Đã có nơi gần nhà' });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(await one("SELECT id FROM notifications WHERE user_id = ? AND title = 'Sinh viên từ chối offer'", [company.id]));
+  // Trạng thái cuối: không từ chối lại, không xác nhận, không rút; không tạo thực tập
+  assert.equal((await call('PATCH', path, {})).status, 409);
+  assert.equal((await call('PATCH', '/applications/' + id + '/accept')).status, 409);
+  assert.equal((await call('PATCH', '/applications/' + id + '/withdraw')).status, 409);
+  assert.equal((await one('SELECT COUNT(*) total FROM internships WHERE application_id = ?', [id])).total, 0);
+  // Chưa có kết quả (Đã nộp / Phỏng vấn) hoặc đã đóng thì không được từ chối
+  for (const status of ['SUBMITTED', 'INTERVIEW', 'ACCEPTED', 'REJECTED', 'CLOSED']) {
+    const appId = await application(await post('Không từ chối ' + status), student.id, status);
+    assert.equal((await call('PATCH', '/applications/' + appId + '/decline', {})).status, 409, status);
+  }
+  // Danh sách đơn trả về mã DECLINED, không bị hiểu là Đã đóng
+  const mine = (await (await call('GET', '/applications')).json()).find((item) => item.id === id);
+  assert.equal(mine.status, 'DECLINED');
+  assert.equal(mine.auto_closed, 0);
+});
+
+scenario('BR-07: đơn DECLINED / CLOSED không tính vào số đơn đang mở', async () => {
+  const settings = await one("SELECT value FROM settings WHERE `key` = 'max_open_applications'");
+  await query('DELETE FROM internships WHERE student_id = ? AND period_id = ?', [other.id, period]);
+  await query("UPDATE applications SET status = 'WITHDRAWN' WHERE student_id = ? AND status IN ('SUBMITTED','REVIEWING','INTERVIEW','OFFERED')", [other.id]);
+  await application(await post('Đã từ chối'), other.id, 'DECLINED');
+  await application(await post('Đã đóng'), other.id, 'CLOSED');
+  await query("UPDATE settings SET value = '1' WHERE `key` = 'max_open_applications'");
+  try {
+    const response = await call('POST', '/applications', { postId: await post('Đơn mới sau từ chối') }, [other.user_id, 'STUDENT']);
+    assert.equal(response.status, 201, await response.text());
+  } finally {
+    await query("UPDATE settings SET value = ? WHERE `key` = 'max_open_applications'", [settings.value]);
+  }
 });
 
 scenario('FR-26 / BR-05 / BR-17: suất việc làm cuối đóng offer còn lại và không tạo thực tập', async () => {
@@ -186,7 +238,7 @@ scenario('FR-26 / BR-05 / BR-17: suất việc làm cuối đóng offer còn l�
   assert.equal(winnerApps.find((item) => item.id === ids[winner]).status, 'ACCEPTED');
   const closed = loserApps.find((item) => item.id === ids[loser]);
   assert.equal(closed.auto_closed, 1);
-  assert.equal(closed.status, 'WITHDRAWN');
+  assert.equal(closed.status, 'CLOSED');
   assert.equal((await one('SELECT status FROM job_posts WHERE id = ?', [postId])).status, 'CLOSED');
   assert.deepEqual(await countInternships(), before);
 });

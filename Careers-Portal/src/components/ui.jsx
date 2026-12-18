@@ -25,6 +25,8 @@ const STATUS = {
   VERIFIED: ['Đã xác minh', 'ok'], SUBMITTED: ['Đã nộp', 'info'], REVIEWING: ['Đang xem', 'info'],
   INTERVIEW: ['Phỏng vấn', 'warn'], OFFERED: ['Được nhận', 'ok'], WITHDRAWN: ['Đã rút', 'mute'],
   ACCEPTED: ['Đã xác nhận', 'ok'], ACTIVE: ['Đang thực tập', 'ok'], PENDING_CONFIRM: ['Chờ xác nhận', 'warn'],
+  // HIRED chỉ là nhãn hiển thị: CSDL lưu ACCEPTED + job_type FULLTIME (BR-17), không có mã HIRED
+  DECLINED: ['SV từ chối', 'mute'], CLOSED: ['Đã đóng', 'mute'], HIRED: ['Đã nhận việc', 'ok'],
   COMPLETED: ['Hoàn thành', 'ok'], CANCELLED: ['Đã hủy', 'mute'],
 };
 export const Badge = ({ value }) => {

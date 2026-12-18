@@ -73,6 +73,7 @@ export const studentApi = {
   apply: (postId, coverLetter) => api.post('/student/applications', { postId, coverLetter }),
   withdraw: (id) => api.patch(`/student/applications/${id}/withdraw`),
   accept: (id) => api.patch(`/student/applications/${id}/accept`),
+  decline: (id, reason) => api.patch(`/student/applications/${id}/decline`, { reason }),
 };
 
 export const companyApi = {
