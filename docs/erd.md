@@ -56,5 +56,6 @@ erDiagram
 | Mỗi yêu cầu tuyển dụng sinh tối đa 1 bài đăng | `job_posts.request_id` UNIQUE |
 | Mỗi SV: 1 nguyện vọng cho mỗi mức ưu tiên và mỗi GV | `lecturer_wishes` UNIQUE (student_id, priority), UNIQUE (student_id, lecturer_id) |
 | Mỗi tuần 1 báo cáo; mỗi loại 1 đánh giá | `weekly_reports` UNIQUE (internship_id, week_no); `evaluations` UNIQUE (internship_id, type) |
+| BR-03, FR-18, FR-22 (migration 002) | `job_requests.description`, `work_mode`, `contact_person`; `weekly_reports.needs_revision`; `evaluations.criteria` (JSON) |
 | Tham số cấu hình không viết cứng | bảng `settings` (số đơn tối đa, hạn mức GV, số nguyện vọng, trọng số, điểm đạt, hạn phản hồi, số tuần trễ) |
 | NFR-06: nhật ký thao tác | bảng `audit_logs` (người làm, hành động, trạng thái trước/sau, lý do) |

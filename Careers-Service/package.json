@@ -10,7 +10,8 @@
     "db:init": "node database/init.js",
     "db:migrate": "node database/migrate.js",
     "db:seed": "node database/seed.js",
-    "test": "node --experimental-test-module-mocks --test \"tests/**/*.test.js\""
+    "test": "node --experimental-test-module-mocks --test \"tests/**/*.test.js\"",
+    "db:demo": "node scripts/demo-dn-gvhd.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

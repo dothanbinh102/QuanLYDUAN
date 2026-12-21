@@ -12,7 +12,7 @@ function reset() {
   Object.assign(S, {
     users: { 1: { company_id: 10 }, 2: { company_id: 20 }, 4: { company_id: null } },
     lecturers: { 7: 70, 8: 80 },
-    internships: { 100: { id: 100, lecturer_id: 70, mentor_user_id: 5 }, 200: { id: 200, lecturer_id: 80, mentor_user_id: 6 }, 300: { id: 300, lecturer_id: null, mentor_user_id: null } },
+    internships: { 100: { id: 100, status: 'ACTIVE', lecturer_id: 70, mentor_user_id: 5 }, 200: { id: 200, status: 'PENDING_EVAL', lecturer_id: 80, mentor_user_id: 6 }, 300: { id: 300, lecturer_id: null, mentor_user_id: null } },
     reports: { 1000: { id: 1000, internship_id: 100, mentor_confirmed: 0 }, 2000: { id: 2000, internship_id: 200, mentor_confirmed: 0 } },
     apps: { 500: { id: 500, status: 'SUBMITTED', student_id: 9, student_user_id: 99, company_id: 10, title: 'TTS React' } },
     verify: { 10: 'VERIFIED', 20: 'PENDING' },
@@ -26,11 +26,13 @@ function run(sql, p) {
   if (/SELECT company_id FROM users/.test(sql)) return S.users[p[0]] ? [S.users[p[0]]] : [];
   if (/SELECT id FROM lecturers WHERE user_id/.test(sql)) return S.lecturers[p[0]] ? [{ id: S.lecturers[p[0]] }] : [];
   if (/SELECT id, lecturer_id FROM internships/.test(sql)) return S.internships[p[0]] ? [S.internships[p[0]]] : [];
+  if (/SELECT status FROM internships WHERE id = \? FOR UPDATE/.test(sql)) return [S.internships[p[0]]];
+  if (/INSERT INTO audit_logs/.test(sql)) return {};
   if (/SELECT internship_id FROM weekly_reports/.test(sql)) return S.reports[p[0]] ? [S.reports[p[0]]] : [];
   if (/SELECT \* FROM weekly_reports/.test(sql)) return [];
   if (/UPDATE weekly_reports SET lecturer_comment/.test(sql)) return { affectedRows: 1 };
   if (/INSERT INTO evaluations/.test(sql)) return { affectedRows: 1 };
-  if (/SELECT wr.id, wr.mentor_confirmed, i.mentor_user_id/.test(sql)) {
+  if (/SELECT wr.id, wr.week_no, wr.mentor_confirmed, i.mentor_user_id/.test(sql)) {
     const r = S.reports[p[0]]; return r ? [{ ...r, mentor_user_id: S.internships[r.internship_id].mentor_user_id }] : [];
   }
   if (/UPDATE weekly_reports SET mentor_confirmed/.test(sql)) { S.reports[p[1]].mentor_confirmed = 1; return { affectedRows: 1 }; }
@@ -172,7 +174,8 @@ test('FR-11: đặt lịch ở trạng thái sai -> 409; trùng giờ -> 409; qu
 });
 
 // ---------- FR-05 / BR-01 / BR-03 ----------
-const validReq = () => ({ title: 'TTS Node', jobType: 'INTERNSHIP', quantity: 2, requirements: 'JS', benefits: 'Thỏa thuận', location: 'HCM', deadline: '2099-01-01' });
+const validReq = () => ({ title: 'TTS Node', jobType: 'INTERNSHIP', quantity: 2, requirements: 'JS', benefits: 'Thỏa thuận', location: 'HCM', deadline: '2099-01-01',
+  description: 'Làm API', workMode: 'ONSITE', contactPerson: 'Lê HR' });
 test('BR-01: DN chưa xác minh gửi yêu cầu -> 403', async () => {
   reset();
   assert.equal((await call('POST', '/company/job-requests', HR2, validReq())).status, 403);
@@ -180,7 +183,7 @@ test('BR-01: DN chưa xác minh gửi yêu cầu -> 403', async () => {
 });
 test('BR-03: thiếu trường -> 400 và nêu tên trường', async () => {
   reset();
-  for (const [k, v] of [['title', ''], ['jobType', 'X'], ['quantity', 0], ['quantity', 1.5], ['requirements', ''], ['benefits', ''], ['location', ''], ['deadline', '31/12/2099'], ['deadline', '2000-01-01']]) {
+  for (const [k, v] of [['title', ''], ['jobType', 'X'], ['quantity', 0], ['quantity', 1.5], ['requirements', ''], ['benefits', ''], ['location', ''], ['description', ''], ['workMode', 'X'], ['contactPerson', ' '], ['deadline', '31/12/2099'], ['deadline', '2000-01-01']]) {
     const r = await call('POST', '/company/job-requests', HR1, { ...validReq(), [k]: v });
     assert.equal(r.status, 400, `${k}=${v}`);
   }

@@ -21,6 +21,7 @@ export const MENUS = {
     { to: '/company', label: 'Yêu cầu tuyển dụng', end: true },
     { to: '/company/applicants', label: 'Ứng viên' },
     { to: '/company/interviews', label: 'Lịch phỏng vấn' },
+    { to: '/company/interns', label: 'Thực tập sinh & mentor' },
     { to: '/company/evaluations', label: 'Phiếu đánh giá' },
     { to: '/company/profile', label: 'Hồ sơ doanh nghiệp' },
   ],

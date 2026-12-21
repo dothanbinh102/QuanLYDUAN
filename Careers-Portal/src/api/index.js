@@ -80,12 +80,35 @@ export const companyApi = {
   profile: () => api.get('/company/profile'),
   jobRequests: () => api.get('/company/job-requests'),
   createJobRequest: (data) => api.post('/company/job-requests', data),
+  updateJobRequest: (id, data) => api.put(`/company/job-requests/${id}`, data),
   applicants: () => api.get('/company/applicants'),
+  // Link ký 15 phút (NFR-02), API do Hiếu giữ
+  cvLink: async (id) => {
+    const { path } = await api.get(`/student/applications/${id}/cv-link`);
+    return api.getUri({ url: path });
+  },
   setStatus: (id, status) => api.patch(`/company/applications/${id}/status`, { status }),
   schedule: (id, data) => api.post(`/company/applications/${id}/interviews`, data),
+  updateProfile: (data) => api.put('/company/profile', data),
+  resubmitProfile: () => api.post('/company/profile/resubmit'),
+  interviews: () => api.get('/company/interviews'),
+  mentors: () => api.get('/company/mentors'),
+  createMentor: (data) => api.post('/company/mentors', data),
+  setMentorActive: (id, active) => api.patch(`/company/mentors/${id}/active`, { active }),
+  interns: () => api.get('/company/interns'),
+  assignMentor: (id, mentorUserId) => api.patch(`/company/interns/${id}/mentor`, { mentorUserId }),
+  evaluationCriteria: () => api.get('/company/evaluation-criteria'),
+  evaluate: (id, data) => api.post(`/company/interns/${id}/evaluation`, data),
+  // Mentor
+  mentorInterns: () => api.get('/company/mentor/interns'),
   mentorReports: () => api.get('/company/mentor/reports'),
+  confirmReport: (id, note) => api.patch(`/company/mentor/reports/${id}/confirm`, { note }),
+  requestRevision: (id, note) => api.patch(`/company/mentor/reports/${id}/request-revision`, { note }),
 };
 
 export const lecturerApi = {
   students: () => api.get('/lecturer/students'),
+  reports: (internshipId) => api.get(`/lecturer/internships/${internshipId}/reports`),
+  comment: (reportId, comment) => api.patch(`/lecturer/reports/${reportId}/comment`, { comment }),
+  grade: (internshipId, data) => api.post(`/lecturer/internships/${internshipId}/grade`, data),
 };

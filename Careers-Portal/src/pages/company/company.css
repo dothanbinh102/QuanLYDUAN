@@ -1,0 +1,3 @@
+/* Bảng của màn hình Doanh nghiệp + GVHD (Toàn): nhãn và nút không bị ngắt dòng, bảng tự cuộn ngang */
+.dn-table .badge, .dn-table .btn, .dn-table summary { white-space: nowrap; }
+.dn-table .table td { min-width: 60px; }
