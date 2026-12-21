@@ -1,7 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute.jsx';
 import AppLayout from '../layouts/AppLayout.jsx';
-import { Todo } from '../components/ui.jsx';
 import LoginPage from '../pages/auth/LoginPage.jsx';
 // Nhà trường (TV1)
 import SchoolDashboard from '../pages/school/SchoolDashboard.jsx';
@@ -21,7 +20,14 @@ import StudentReportsPage from '../pages/student/StudentReportsPage.jsx';
 // Doanh nghiệp + GVHD (TV3)
 import CompanyRequestsPage from '../pages/company/CompanyRequestsPage.jsx';
 import ApplicantsPage from '../pages/company/ApplicantsPage.jsx';
+import CompanyProfilePage from '../pages/company/CompanyProfilePage.jsx';
+import InterviewsPage from '../pages/company/InterviewsPage.jsx';
+import InternsPage from '../pages/company/InternsPage.jsx';
+import EvaluationsPage from '../pages/company/EvaluationsPage.jsx';
+import MentorReportsPage from '../pages/company/MentorReportsPage.jsx';
 import LecturerStudentsPage from '../pages/lecturer/LecturerStudentsPage.jsx';
+import LecturerReportsPage from '../pages/lecturer/LecturerReportsPage.jsx';
+import LecturerGradingPage from '../pages/lecturer/LecturerGradingPage.jsx';
 
 export default function AppRoutes() {
   return (
@@ -55,22 +61,24 @@ export default function AppRoutes() {
         <Route path="/company" element={<AppLayout />}>
           <Route index element={<CompanyRequestsPage />} />
           <Route path="applicants" element={<ApplicantsPage />} />
-          <Route path="interviews" element={<Todo title="Lịch phỏng vấn" owner="TV3" />} />
-          <Route path="evaluations" element={<Todo title="Phiếu đánh giá" owner="TV3" />} />
-          <Route path="profile" element={<Todo title="Hồ sơ doanh nghiệp" owner="TV3" />} />
+          <Route path="interviews" element={<InterviewsPage />} />
+          <Route path="interns" element={<InternsPage />} />
+          <Route path="evaluations" element={<EvaluationsPage />} />
+          <Route path="profile" element={<CompanyProfilePage />} />
         </Route>
       </Route>
 
       <Route element={<ProtectedRoute roles={['MENTOR']} />}>
         <Route path="/company/mentor" element={<AppLayout />}>
-          <Route index element={<Todo title="Báo cáo tuần cần xác nhận" owner="TV3" />} />
+          <Route index element={<MentorReportsPage />} />
         </Route>
       </Route>
 
       <Route element={<ProtectedRoute roles={['LECTURER']} />}>
         <Route path="/lecturer" element={<AppLayout />}>
           <Route index element={<LecturerStudentsPage />} />
-          <Route path="grading" element={<Todo title="Chấm báo cáo cuối" owner="TV3" />} />
+          <Route path="students/:internshipId" element={<LecturerReportsPage />} />
+          <Route path="grading" element={<LecturerGradingPage />} />
         </Route>
       </Route>
 

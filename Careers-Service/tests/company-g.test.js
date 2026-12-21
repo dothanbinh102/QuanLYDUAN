@@ -1,0 +1,152 @@
+// Test phần G (Doanh nghiệp, mentor, GVHD) trên MySQL thật, dùng DB riêng "<DB_NAME>_company_test".
+// Máy không có MySQL thì tự bỏ qua. Chạy: npm test
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import jwt from 'jsonwebtoken';
+import mysql from 'mysql2/promise';
+import { weekStatus } from '../src/modules/lecturer/lecturer.week.js';
+
+await import('dotenv/config');
+process.env.DB_NAME = `${process.env.DB_NAME || 'thb_careers'}_company_test`;
+const { env } = await import('../src/config/env.js');
+const sqlFile = async (p) => (await readFile(new URL(`../database/${p}`, import.meta.url), 'utf8')).replaceAll('thb_careers', env.db.database);
+let ready = true;
+try {
+  const { database, ...config } = env.db;
+  const c = await mysql.createConnection({ ...config, multipleStatements: true });
+  try {
+    await c.query(await sqlFile('schema.sql'));
+    // CSDL cũ chưa có cột mới -> migration 002 thêm lại; chạy 2 lần vẫn an toàn
+    await c.query(`ALTER TABLE job_requests DROP COLUMN description, DROP COLUMN work_mode, DROP COLUMN contact_person;
+      ALTER TABLE weekly_reports DROP COLUMN needs_revision; ALTER TABLE evaluations DROP COLUMN criteria`);
+    await c.query(await sqlFile('migrations/002_company_lecturer_fields.sql'));
+    await c.query(await sqlFile('migrations/002_company_lecturer_fields.sql'));
+  } finally { await c.end(); }
+} catch (e) {
+  if (!['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'ER_ACCESS_DENIED_ERROR'].includes(e.code)) throw e;
+  ready = false;
+  console.warn('Bỏ qua test phần G – MySQL không khả dụng:', e.code);
+}
+const scenario = (title, run) => test(title, { skip: !ready && 'không có MySQL' }, run);
+
+let server, base, pool, query;
+const U = {}; // email -> [id, role]
+const one = async (sql, p) => (await query(sql, p))[0];
+before(async () => {
+  if (!ready) return;
+  const db = await import('../src/config/db.js');
+  ({ pool, query } = db);
+  await db.transaction((await import('../database/seed.js')).seedData);
+  for (const u of await query('SELECT id, email, role FROM users')) U[u.email.split('@')[0] + '@' + u.email.split('@')[1].split('-')[0]] = [u.id, u.role];
+  server = (await import('../src/app.js')).default.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}/api`;
+});
+after(async () => { server?.close(); await pool?.end(); });
+
+async function call(method, path, user, body) {
+  const headers = { 'content-type': 'application/json' };
+  if (user) headers.authorization = `Bearer ${jwt.sign({ id: user[0], role: user[1] }, env.jwt.secret)}`;
+  const r = await fetch(base + path, { method, headers, body: body && JSON.stringify(body) });
+  return { status: r.status, body: await r.json() };
+}
+const hr = () => U['hr@fpt'], hrBeta = () => U['hr@beta'], hrXyz = () => U['hr@xyz'], mentor = () => U['mentor@fpt'];
+const gvAn = () => U['gv.an@thb.edu.vn'], school = () => U['truong@thb.edu.vn'];
+const interOf = (email) => one(`SELECT i.id, i.status FROM internships i JOIN students s ON s.id = i.student_id
+  JOIN users u ON u.id = s.user_id WHERE u.email = ?`, [email]);
+const full = { title: 'TTS Go', jobType: 'INTERNSHIP', quantity: 2, description: 'Viết API', workMode: 'HYBRID',
+  requirements: 'Biết Go', benefits: 'Thỏa thuận', location: 'HCM', deadline: '2099-01-01', contactPerson: 'Lê HR' };
+
+scenario('FR-05: lưu nháp thiếu trường được, gửi thì phải đủ (BR-03)', async () => {
+  const draft = await call('POST', '/company/job-requests', hr(), { title: 'Nháp', draft: true });
+  assert.equal(draft.status, 201);
+  const path = `/company/job-requests/${draft.body.id}`;
+  assert.equal((await one('SELECT status FROM job_requests WHERE id = ?', [draft.body.id])).status, 'DRAFT');
+  assert.ok(!(await call('GET', '/school/job-requests', school())).body.some((r) => r.id === draft.body.id), 'trường chưa thấy nháp');
+  const bad = await call('PUT', path, hr(), { title: 'Nháp' });
+  assert.equal(bad.status, 400);
+  for (const f of ['mô tả', 'hình thức', 'người liên hệ']) assert.match(bad.body.message, new RegExp(f));
+  assert.equal((await call('PUT', path, null, full)).status, 401);
+  assert.equal((await call('PUT', path, mentor(), full)).status, 403);
+  assert.equal((await call('PUT', path, hrBeta(), full)).status, 403, 'BR-16');
+  assert.equal((await call('PUT', '/company/job-requests/99999', hr(), full)).status, 404);
+  assert.equal((await call('PUT', path, hr(), full)).status, 200);
+  const row = await one('SELECT * FROM job_requests WHERE id = ?', [draft.body.id]);
+  assert.deepEqual([row.status, row.description, row.work_mode, row.contact_person], ['SUBMITTED', 'Viết API', 'HYBRID', 'Lê HR']);
+  assert.equal((await call('PUT', path, hr(), full)).status, 409, 'đã gửi thì không sửa');
+
+  // Trường yêu cầu bổ sung -> HR lưu -> gửi lại
+  const review = (action, note) => call('PATCH', `/school/job-requests/${draft.body.id}/review`, school(), { action, note });
+  await review('START'); assert.equal((await review('NEED_INFO', 'Ghi rõ phụ cấp')).status, 200);
+  assert.equal((await call('PUT', path, hr(), { ...full, benefits: '3 triệu', draft: true })).status, 200);
+  assert.equal((await one('SELECT status FROM job_requests WHERE id = ?', [draft.body.id])).status, 'NEED_INFO');
+  assert.equal((await call('PUT', path, hr(), { ...full, benefits: '3 triệu' })).status, 200);
+  assert.equal((await one('SELECT status FROM job_requests WHERE id = ?', [draft.body.id])).status, 'SUBMITTED');
+  assert.ok(await one("SELECT 1 x FROM audit_logs WHERE entity = 'job_request' AND entity_id = ? AND from_status = 'NEED_INFO' AND to_status = 'SUBMITTED'", [draft.body.id]));
+});
+
+scenario('FR-04: DN cần bổ sung sửa hồ sơ rồi gửi lại; BR-01 chưa xác minh chỉ lưu nháp', async () => {
+  assert.equal((await call('POST', '/company/job-requests', hrXyz(), full)).status, 403);
+  assert.equal((await call('POST', '/company/job-requests', hrXyz(), { ...full, draft: true })).status, 201);
+  assert.equal((await call('PUT', '/company/profile', hrXyz(), { name: 'XYZ', taxCode: '0399999999' })).status, 200);
+  assert.equal((await call('POST', '/company/profile/resubmit', hrXyz())).status, 200);
+  const p = (await call('GET', '/company/profile', hrXyz())).body;
+  assert.deepEqual([p.verify_status, p.tax_code], ['PENDING', '0399999999']);
+  assert.equal((await call('POST', '/company/profile/resubmit', hrXyz())).status, 409);
+  assert.equal((await call('POST', '/company/profile/resubmit', mentor())).status, 403);
+  await call('PUT', '/company/profile', hr(), { name: 'Demo', taxCode: '1' });
+  assert.equal((await call('GET', '/company/profile', hr())).body.tax_code, '0312345678', 'đã xác minh thì giữ MST');
+});
+
+scenario('FR-18: mentor yêu cầu bổ sung rồi xác nhận (BR-13)', async () => {
+  const it = await interOf('sv.cuong@thb.edu.vn');
+  const { insertId: id } = await query("INSERT INTO weekly_reports (internship_id, week_no, content) VALUES (?, 1, 'x')", [it.id]);
+  const other = await one('SELECT id FROM weekly_reports WHERE internship_id <> ? LIMIT 1', [it.id]);
+  const ask = (rid, body, user = mentor()) => call('PATCH', `/company/mentor/reports/${rid}/request-revision`, user, body);
+  assert.equal((await ask(id, { note: ' ' })).status, 400);
+  assert.equal((await ask(other.id, { note: 'a' })).status, 403);
+  assert.equal((await ask(id, { note: 'a' }, null)).status, 401);
+  assert.equal((await ask(id, { note: 'Thêm kết quả' })).status, 200);
+  assert.deepEqual({ ...(await one('SELECT needs_revision n, mentor_note m FROM weekly_reports WHERE id = ?', [id])) }, { n: 1, m: 'Thêm kết quả' });
+  assert.equal((await call('PATCH', `/company/mentor/reports/${id}/confirm`, mentor(), {})).status, 200);
+  assert.equal((await one('SELECT needs_revision n FROM weekly_reports WHERE id = ?', [id])).n, 0);
+  assert.equal((await ask(id, { note: 'a' })).status, 409);
+});
+
+scenario('FR-22, FR-23, BR-14, BR-15: Chờ đánh giá vẫn nộp phiếu / chấm được; đã chốt thì khóa', async () => {
+  const it = await interOf('sv.my@thb.edu.vn');
+  await query("DELETE FROM evaluations WHERE internship_id = ? AND type = 'COMPANY'", [it.id]);
+  await query("UPDATE internships SET status = 'PENDING_EVAL' WHERE id = ?", [it.id]);
+  const scores = Object.fromEntries((await call('GET', '/company/evaluation-criteria', hrBeta())).body.map((c, i) => [c.key, i === 0 ? 6 : 8]));
+  const r = await call('POST', `/company/interns/${it.id}/evaluation`, hrBeta(), { scores, comment: 'Tốt' });
+  assert.equal(r.status, 201, r.body.message);
+  assert.equal(r.body.score, 7.6);
+  const row = (await call('GET', '/company/interns', hrBeta())).body.find((x) => x.id === it.id);
+  assert.equal(row.company_criteria.length, 5);
+  const grade = () => call('POST', `/lecturer/internships/${it.id}/grade`, gvAn(), { score: 9 });
+  assert.equal((await grade()).status, 200);
+  const mine = async () => (await call('GET', '/lecturer/students', gvAn())).body.find((x) => x.internship_id === it.id);
+  assert.equal((await mine()).total_score, 8.3);
+  assert.equal((await call('POST', `/school/results/${it.id}/finalize`, school())).status, 200);
+  assert.equal((await grade()).status, 409);
+  assert.equal(Number((await mine()).final_score), 8.3);
+});
+
+scenario('NFR-06: HR đổi trạng thái đơn được ghi nhật ký', async () => {
+  const a = await one("SELECT a.id FROM applications a WHERE a.status = 'SUBMITTED' LIMIT 1");
+  assert.equal((await call('PATCH', `/company/applications/${a.id}/status`, hr(), { status: 'REVIEWING' })).status, 200);
+  const log = await one("SELECT * FROM audit_logs WHERE entity = 'applications' AND entity_id = ?", [a.id]);
+  assert.deepEqual([log.actor_id, log.from_status, log.to_status], [hr()[0], 'SUBMITTED', 'REVIEWING']);
+});
+
+test('US-06: tình trạng tuần này – Đã nộp, Trễ, Chưa đến hạn', () => {
+  // Bắt đầu Thứ 2 07/09/2026, hạn nộp Chủ nhật
+  const at = (today, submittedWeeks) => weekStatus({ startDate: '2026-09-07', endDate: '2026-12-05', weekday: 7, today, submittedWeeks });
+  assert.equal(at('2026-09-01', []).status, null);
+  assert.equal(at('2026-09-13', []).status, 'NOT_DUE', 'đúng ngày hạn thì chưa trễ');
+  assert.equal(at('2026-09-13', [1]).status, 'SUBMITTED');
+  assert.deepEqual(at('2026-09-14', []), { status: 'LATE', missingWeeks: [1] });
+  assert.equal(at('2026-09-14', [1]).status, 'NOT_DUE');
+  assert.deepEqual(at('2026-12-06', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), { status: 'LATE', missingWeeks: [13] }, 'tuần cuối hạn là ngày kết thúc');
+});

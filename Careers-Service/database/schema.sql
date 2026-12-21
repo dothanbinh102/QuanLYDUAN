@@ -107,10 +107,13 @@ CREATE TABLE job_requests (
   title        VARCHAR(200) NOT NULL,
   job_type     ENUM('INTERNSHIP','FULLTIME') NOT NULL DEFAULT 'INTERNSHIP',
   quantity     INT NOT NULL DEFAULT 1,
+  description  TEXT,                        -- BR-03: mô tả công việc
+  work_mode    ENUM('ONSITE','HYBRID','REMOTE') NULL, -- BR-03: hình thức làm việc
   requirements TEXT,
   benefits     TEXT,
   location     VARCHAR(200),
   deadline     DATE,
+  contact_person VARCHAR(200),              -- BR-03: người liên hệ
   status       ENUM('DRAFT','SUBMITTED','REVIEWING','NEED_INFO','REJECTED','APPROVED') NOT NULL DEFAULT 'SUBMITTED',
   review_note  VARCHAR(255),
   submitted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -229,6 +232,7 @@ CREATE TABLE weekly_reports (
   submitted_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   is_late          TINYINT(1) NOT NULL DEFAULT 0,
   mentor_confirmed TINYINT(1) NOT NULL DEFAULT 0,
+  needs_revision   TINYINT(1) NOT NULL DEFAULT 0, -- FR-18: mentor yêu cầu bổ sung, lý do ở mentor_note
   mentor_note      VARCHAR(255),
   lecturer_comment TEXT,
   UNIQUE KEY uq_week (internship_id, week_no),
@@ -242,6 +246,7 @@ CREATE TABLE evaluations (
   evaluator_id   INT NOT NULL,
   type           ENUM('COMPANY','LECTURER') NOT NULL,
   score          DECIMAL(4,2) NOT NULL,
+  criteria       JSON NULL,                 -- FR-22: [{key,label,score}] của phiếu doanh nghiệp
   comment        TEXT,
   created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_eval (internship_id, type),

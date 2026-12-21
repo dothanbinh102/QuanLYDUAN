@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { companyApi } from '../../api/index.js';
 import { PageHeader, useFetch, DataState, Badge } from '../../components/ui.jsx';
+import { TableWrap } from './common.jsx';
 
 // Bước chuyển HR được làm, khớp HR_TRANSITIONS ở backend (docs/trang-thai.md mục 4).
 // Mời phỏng vấn đi qua form đặt lịch (FR-11).
@@ -16,9 +17,14 @@ export default function ApplicantsPage() {
   const { data, loading, error, reload } = useFetch(companyApi.applicants);
   const [slotFor, setSlotFor] = useState(null); // id đơn đang mở form đặt lịch
   const [slot, setSlot] = useState(EMPTY_SLOT);
+  const [cv, setCv] = useState({}); // id đơn -> link tải CV
 
   const setStatus = async (id, s) => {
     try { await companyApi.setStatus(id, s); reload(); } catch (err) { alert(err.message); }
+  };
+  // FR-10: CV bản nộp kèm đơn, chỉ DN nhận đơn mở được (BR-16)
+  const getCv = async (id) => {
+    try { const link = await companyApi.cvLink(id); setCv((c) => ({ ...c, [id]: link })); } catch (err) { alert(err.message); }
   };
   const openSchedule = (id) => { setSlotFor(id); setSlot(EMPTY_SLOT); };
   const submitSchedule = async (e) => {
@@ -50,12 +56,23 @@ export default function ApplicantsPage() {
         </form>
       )}
       <DataState loading={loading} error={error} empty={!data?.length}>
-        <table className="table">
-          <thead><tr><th>Sinh viên</th><th>MSSV</th><th>Vị trí</th><th>Trạng thái</th><th /></tr></thead>
+        <TableWrap><table className="table">
+          <thead><tr><th>Sinh viên</th><th>MSSV</th><th>Vị trí</th><th>Hồ sơ</th><th>Trạng thái</th><th /></tr></thead>
           <tbody>
             {data?.map((a) => (
               <tr key={a.id}>
                 <td>{a.student_name}</td><td>{a.student_code}</td><td>{a.title}</td>
+                <td>
+                  {!a.cv_url ? <span className="muted">Không có CV</span>
+                    : cv[a.id] ? <a href={cv[a.id]}>Tải CV (15 phút)</a>
+                      : <button className="btn sm ghost" onClick={() => getCv(a.id)}>Xem CV</button>}
+                  {(a.cover_letter || a.skills) && (
+                    <details><summary>Chi tiết</summary>
+                      {a.skills && <p style={{ whiteSpace: 'pre-wrap' }}><strong>Kỹ năng:</strong> {a.skills}</p>}
+                      {a.cover_letter && <p style={{ whiteSpace: 'pre-wrap' }}><strong>Thư:</strong> {a.cover_letter}</p>}
+                    </details>
+                  )}
+                </td>
                 <td><Badge value={a.status} /></td>
                 <td className="row-actions">
                   {CAN_SCHEDULE.includes(a.status) && (
@@ -71,7 +88,7 @@ export default function ApplicantsPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       </DataState>
     </>
   );
