@@ -22,3 +22,13 @@ export function weekStatus({ startDate, endDate, weekday, today, submittedWeeks 
   if (missingWeeks.length) return { status: 'LATE', missingWeeks };
   return { status: done.has(current) ? 'SUBMITTED' : 'NOT_DUE', missingWeeks };
 }
+
+// BR-12: độ dài chuỗi tuần trễ liên tiếp có chứa tuần n
+export function lateRun(lateWeeks, n) {
+  const late = new Set(lateWeeks);
+  let from = n;
+  let to = n;
+  while (late.has(from - 1)) from -= 1;
+  while (late.has(to + 1)) to += 1;
+  return to - from + 1;
+}

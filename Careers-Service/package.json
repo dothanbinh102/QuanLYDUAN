@@ -11,6 +11,7 @@
     "db:migrate": "node database/migrate.js",
     "db:seed": "node database/seed.js",
     "test": "node --experimental-test-module-mocks --test \"tests/**/*.test.js\"",
+    "job:daily": "node scripts/run-daily-job.js",
     "db:demo": "node scripts/demo-dn-gvhd.js"
   },
   "dependencies": {

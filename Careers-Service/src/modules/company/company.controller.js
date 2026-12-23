@@ -375,7 +375,7 @@ export async function listInterns(req, res) {
 
 // BR-16: thực tập thuộc doanh nghiệp khác -> 403
 async function ownIntern(internshipId, cid) {
-  const [it] = await query('SELECT id, status, company_id FROM internships WHERE id = ?', [internshipId]);
+  const [it] = await query('SELECT id, status, company_id, mentor_user_id FROM internships WHERE id = ?', [internshipId]);
   if (!it) throw new AppError('Không tìm thấy thực tập', 404);
   if (it.company_id !== cid) throw new AppError('Không có quyền với thực tập này', 403);
   return it;
@@ -391,6 +391,11 @@ export async function assignMentor(req, res) {
     [req.body.mentorUserId ?? 0, cid]);
   if (!m) throw new AppError('Mentor không hợp lệ hoặc đã bị khóa');
   await query('UPDATE internships SET mentor_user_id = ? WHERE id = ?', [m.id, it.id]);
+  if (it.mentor_user_id !== m.id) {
+    const [st] = await query('SELECT s.user_id FROM internships i JOIN students s ON s.id = i.student_id WHERE i.id = ?', [it.id]);
+    safeNotify(m.id, 'Bạn được giao kèm sinh viên mới', null, '/company/mentor');
+    if (st) safeNotify(st.user_id, 'Bạn đã có mentor tại doanh nghiệp', null, '/student/internship');
+  }
   res.json({ message: 'Đã giao mentor' });
 }
 

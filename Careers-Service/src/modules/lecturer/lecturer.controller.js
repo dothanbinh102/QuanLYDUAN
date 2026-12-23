@@ -1,6 +1,6 @@
 import { query, transaction } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
-import { getSettings } from '../school/school.service.js';
+import { getSettings, safeNotify } from '../school/school.service.js';
 import { weekStatus } from './lecturer.week.js';
 
 async function lecturerId(userId) {
@@ -71,10 +71,13 @@ export async function reportsOf(req, res) {
 export async function commentReport(req, res) {
   const comment = typeof req.body.comment === 'string' ? req.body.comment.trim() : '';
   if (!comment) throw new AppError('Nhập nội dung nhận xét');
-  const [wr] = await query('SELECT internship_id FROM weekly_reports WHERE id = ?', [req.params.id]);
+  const [wr] = await query(
+    `SELECT w.internship_id, w.week_no, s.user_id student_user_id FROM weekly_reports w
+     JOIN internships i ON i.id = w.internship_id JOIN students s ON s.id = i.student_id WHERE w.id = ?`, [req.params.id]);
   if (!wr) throw new AppError('Không tìm thấy báo cáo', 404);
   await ownInternship(req.user.id, wr.internship_id); // BR-16
   await query('UPDATE weekly_reports SET lecturer_comment = ? WHERE id = ?', [comment, req.params.id]);
+  safeNotify(wr.student_user_id, `GVHD đã nhận xét báo cáo tuần ${wr.week_no}`, null, '/student/reports'); // FR-21
   res.json({ message: 'Đã nhận xét' });
 }
 

@@ -36,12 +36,14 @@ function run(sql, p) {
     if (Object.values(S.users).some((x) => x.email === p[0])) throw Object.assign(new Error('dup'), { code: 'ER_DUP_ENTRY' });
     S.inserted.push({ table: 'users', p }); return { insertId: 50 };
   }
-  if (/SELECT id, status, company_id FROM internships/.test(sql)) return S.internships[p[0]] ? [S.internships[p[0]]] : [];
+  if (/SELECT id, status, company_id, mentor_user_id FROM internships/.test(sql)) return S.internships[p[0]] ? [S.internships[p[0]]] : [];
   if (/SELECT id, status FROM internships WHERE id = \? FOR UPDATE/.test(sql)) return [S.internships[p[0]]];
   if (/SELECT id FROM users WHERE id = \? AND role = 'MENTOR'/.test(sql)) {
     const m = S.users[p[0]];
     return m && m.role === 'MENTOR' && m.company_id === p[1] && m.is_active ? [{ id: m.id }] : [];
   }
+  if (/SELECT s.user_id FROM internships i/.test(sql)) return [{ user_id: 9 }];
+  if (/INSERT INTO notifications/.test(sql)) return {};
   if (/UPDATE internships SET mentor_user_id/.test(sql)) { S.internships[p[1]].mentor_user_id = p[0]; return {}; }
   if (/SELECT id FROM evaluations WHERE internship_id/.test(sql)) return S.evals.has(p[0]) ? [{ id: 1 }] : [];
   if (/INSERT INTO evaluations/.test(sql)) { S.evals.add(p[0]); return { insertId: 1 }; }
