@@ -112,3 +112,11 @@ export const lecturerApi = {
   comment: (reportId, comment) => api.patch(`/lecturer/reports/${reportId}/comment`, { comment }),
   grade: (internshipId, data) => api.post(`/lecturer/internships/${internshipId}/grade`, data),
 };
+
+// Thông báo trong app (FR-21) – mọi vai trò
+export const notificationApi = {
+  list: () => api.get('/notifications'),
+  unreadCount: () => api.get('/notifications/unread-count'),
+  read: (id) => api.patch(`/notifications/${id}/read`),
+  readAll: () => api.patch('/notifications/read-all'),
+};

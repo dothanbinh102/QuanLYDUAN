@@ -14,9 +14,23 @@ function WeekStatus({ value, missing }) {
 // FR-16: danh sách SV mình hướng dẫn (BR-16: backend chỉ trả SV của GVHD đang đăng nhập)
 export default function LecturerStudentsPage() {
   const { data, loading, error } = useFetch(lecturerApi.students);
+  const late = (data || []).filter((s) => s.week_status === 'LATE');
   return (
     <>
       <PageHeader title="Sinh viên hướng dẫn" />
+      {late.length > 0 && (
+        <section className="error-list">
+          <strong>{late.length} sinh viên trễ báo cáo tuần</strong>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {late.map((s) => (
+              <li key={s.internship_id}>
+                <Link style={{ color: 'inherit' }} to={`/lecturer/students/${s.internship_id}`}>{s.student_name}</Link>
+                {' – thiếu tuần '}{s.missing_weeks.join(', ')}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <DataState loading={loading} error={error} empty={!data?.length}>
         <TableWrap>
           <table className="table">

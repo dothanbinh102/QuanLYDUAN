@@ -28,7 +28,7 @@ function run(sql, p) {
   if (/SELECT id, lecturer_id FROM internships/.test(sql)) return S.internships[p[0]] ? [S.internships[p[0]]] : [];
   if (/SELECT status FROM internships WHERE id = \? FOR UPDATE/.test(sql)) return [S.internships[p[0]]];
   if (/INSERT INTO audit_logs/.test(sql)) return {};
-  if (/SELECT internship_id FROM weekly_reports/.test(sql)) return S.reports[p[0]] ? [S.reports[p[0]]] : [];
+  if (/SELECT w.internship_id, w.week_no/.test(sql)) return S.reports[p[0]] ? [S.reports[p[0]]] : [];
   if (/SELECT \* FROM weekly_reports/.test(sql)) return [];
   if (/UPDATE weekly_reports SET lecturer_comment/.test(sql)) return { affectedRows: 1 };
   if (/INSERT INTO evaluations/.test(sql)) return { affectedRows: 1 };

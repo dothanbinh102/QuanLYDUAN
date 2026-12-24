@@ -9,7 +9,7 @@ Web kết nối Nhà trường – Sinh viên thực tập – Doanh nghiệp (m
 
 ## Chạy lần đầu
 
-Cần: Node.js 18+, MySQL 8 (XAMPP/MySQL Workbench đều được).
+Cần: Node.js 20+, MySQL 8 (XAMPP/MySQL Workbench đều được).
 
 ```bash
 # 1. Service
@@ -35,6 +35,14 @@ npm run dev                   # mở http://localhost:5173
 | Doanh nghiệp (HR) | hr@fpt-demo.vn |
 | Mentor | mentor@fpt-demo.vn |
 | GVHD | gv.an@thb.edu.vn |
+
+## Bật gửi email (không bắt buộc)
+
+Mỗi thông báo trong app cũng được gửi qua email (FR-21). Chưa cấu hình thì hệ thống vẫn chạy, chỉ in thông báo ra console.
+
+1. Dùng Gmail: bật xác minh 2 bước, vào https://myaccount.google.com/apppasswords tạo mật khẩu ứng dụng.
+2. Điền các dòng `SMTP_*` trong `Careers-Service/.env` (xem `.env.example`). Khi chạy thử, điền `MAIL_REDIRECT_TO` là email của bạn để thư không gửi tới địa chỉ mẫu.
+3. Kiểm tra: `npm run mail:test`. Quét báo cáo trễ ngay, không chờ 00:05: `npm run job:daily`.
 
 ## Cấu trúc & chia việc
 

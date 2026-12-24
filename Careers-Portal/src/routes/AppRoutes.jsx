@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute.jsx';
 import AppLayout from '../layouts/AppLayout.jsx';
 import LoginPage from '../pages/auth/LoginPage.jsx';
+import NotificationsPage from '../pages/common/NotificationsPage.jsx';
 // Nhà trường (TV1)
 import SchoolDashboard from '../pages/school/SchoolDashboard.jsx';
 import JobRequestsPage from '../pages/school/JobRequestsPage.jsx';
@@ -36,6 +37,7 @@ export default function AppRoutes() {
 
       <Route element={<ProtectedRoute roles={['SCHOOL']} />}>
         <Route path="/school" element={<AppLayout />}>
+          <Route path="notifications" element={<NotificationsPage />} />
           <Route index element={<SchoolDashboard />} />
           <Route path="job-requests" element={<JobRequestsPage />} />
           <Route path="periods" element={<PeriodsPage />} />
@@ -49,6 +51,7 @@ export default function AppRoutes() {
 
       <Route element={<ProtectedRoute roles={['STUDENT']} />}>
         <Route path="/student" element={<AppLayout />}>
+          <Route path="notifications" element={<NotificationsPage />} />
           <Route index element={<JobListPage />} />
           <Route path="applications" element={<MyApplicationsPage />} />
           <Route path="internship" element={<StudentInternshipPage />} />
@@ -59,6 +62,7 @@ export default function AppRoutes() {
 
       <Route element={<ProtectedRoute roles={['COMPANY']} />}>
         <Route path="/company" element={<AppLayout />}>
+          <Route path="notifications" element={<NotificationsPage />} />
           <Route index element={<CompanyRequestsPage />} />
           <Route path="applicants" element={<ApplicantsPage />} />
           <Route path="interviews" element={<InterviewsPage />} />
@@ -70,12 +74,14 @@ export default function AppRoutes() {
 
       <Route element={<ProtectedRoute roles={['MENTOR']} />}>
         <Route path="/company/mentor" element={<AppLayout />}>
+          <Route path="notifications" element={<NotificationsPage />} />
           <Route index element={<MentorReportsPage />} />
         </Route>
       </Route>
 
       <Route element={<ProtectedRoute roles={['LECTURER']} />}>
         <Route path="/lecturer" element={<AppLayout />}>
+          <Route path="notifications" element={<NotificationsPage />} />
           <Route index element={<LecturerStudentsPage />} />
           <Route path="students/:internshipId" element={<LecturerReportsPage />} />
           <Route path="grading" element={<LecturerGradingPage />} />
