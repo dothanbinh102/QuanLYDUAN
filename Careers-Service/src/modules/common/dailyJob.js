@@ -4,6 +4,7 @@
 import { query, transaction } from '../../config/db.js';
 import { audit, autoClosePosts, autoEndInternships, getSettings } from '../school/school.service.js';
 import { lateRun, weekStatus } from '../lecturer/lecturer.week.js';
+import { emailNotification } from './mailer.js';
 import { notify } from './notification.routes.js';
 
 const ALERT = 'LATE_REPORT_ALERT'; // audit_logs: to_status = 'W<tuần>' là tuần đã cảnh báo
@@ -11,7 +12,9 @@ const parseWeeks = (s) => (s || '').split(',').filter(Boolean).map(Number);
 
 // Cảnh báo 1 thực tập. Khóa dòng thực tập để 2 lần quét cùng lúc không gửi trùng.
 async function alertInternship(id, threshold, schoolIds) {
-  return transaction(async (c) => {
+  const mails = []; // gửi email sau khi commit, để lỗi giữa chừng không gửi nhầm
+  const alerted = await transaction(async (c) => {
+    const send = async (...args) => { await notify(...args, c); mails.push(args); };
     const [[it]] = await c.execute(
       `SELECT i.id, i.status, COALESCE(i.start_date, p.start_date) start_date, COALESCE(i.end_date, p.end_date) end_date,
               p.report_weekday, CURRENT_DATE() today, u.id student_user_id, u.full_name, s.student_code, l.user_id lecturer_user_id
@@ -40,17 +43,17 @@ async function alertInternship(id, threshold, schoolIds) {
     const run = Math.max(...fresh.map((n) => lateRun(lateWeeks, n)));
     const serious = run >= threshold;
 
-    await notify(it.student_user_id, `Bạn chưa nộp báo cáo tuần ${weeks}`,
-      'Báo cáo đã quá hạn. Nộp ngay để GVHD theo dõi được tiến độ.', '/student/reports', c);
+    await send(it.student_user_id, `Bạn chưa nộp báo cáo tuần ${weeks}`,
+      'Báo cáo đã quá hạn. Nộp ngay để GVHD theo dõi được tiến độ.', '/student/reports');
     if (it.lecturer_user_id) {
-      await notify(it.lecturer_user_id, `${who} trễ báo cáo tuần ${weeks}`,
-        serious ? `Đã trễ ${run} tuần liên tiếp, Khoa cũng được báo.` : null, `/lecturer/students/${id}`, c);
+      await send(it.lecturer_user_id, `${who} trễ báo cáo tuần ${weeks}`,
+        serious ? `Đã trễ ${run} tuần liên tiếp, Khoa cũng được báo.` : null, `/lecturer/students/${id}`);
     }
     if (serious) {
       for (const uid of schoolIds) {
-        await notify(uid, `${who} trễ báo cáo ${run} tuần liên tiếp`,
+        await send(uid, `${who} trễ báo cáo ${run} tuần liên tiếp`,
           `Chưa nộp tuần ${missingWeeks.join(', ')}.${it.lecturer_user_id ? '' : ' Sinh viên chưa có GVHD.'}`,
-          '/school/internships', c);
+          '/school/internships');
       }
     }
     for (const n of fresh) {
@@ -58,6 +61,8 @@ async function alertInternship(id, threshold, schoolIds) {
     }
     return 1;
   });
+  mails.forEach((m) => emailNotification(...m));
+  return alerted;
 }
 
 export async function scanLateReports() {

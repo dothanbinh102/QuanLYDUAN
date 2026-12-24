@@ -2,10 +2,13 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import net from 'node:net';
 import jwt from 'jsonwebtoken';
 import mysql from 'mysql2/promise';
+import nodemailer from 'nodemailer';
 
 await import('dotenv/config');
+delete process.env.MAIL_REDIRECT_TO; // test không phụ thuộc cấu hình email trong .env
 process.env.DB_NAME = `${process.env.DB_NAME || 'thb_careers'}_late_test`;
 const { env } = await import('../src/config/env.js');
 let ready = true;
@@ -22,6 +25,8 @@ try {
 }
 const scenario = (title, run) => test(title, { skip: !ready && 'không có MySQL' }, run);
 const { msUntil, runDailyJob, scanLateReports } = await import('../src/modules/common/dailyJob.js');
+const { buildMail, flushMail, sendMail, setTransport, smtpOptions } = await import('../src/modules/common/mailer.js');
+const { notify } = await import('../src/modules/common/notification.routes.js');
 const { lateRun } = await import('../src/modules/lecturer/lecturer.week.js');
 const { pool, query, transaction } = await import('../src/config/db.js');
 
@@ -115,6 +120,103 @@ scenario('FR-21: đếm chưa đọc, đọc từng cái, đọc tất cả; 401
   assert.equal((await call('GET', '/notifications/unread-count', me)).body.count, 2);
   assert.equal((await call('PATCH', '/notifications/read-all', me)).status, 200);
   assert.equal((await call('GET', '/notifications/unread-count', me)).body.count, 0);
+});
+// ---------- Email (FR-21) ----------
+// Máy chủ SMTP giả: nhận thư qua kết nối thật, không gửi đi đâu
+async function fakeSmtp() {
+  const mails = [];
+  const srv = net.createServer((s) => {
+    let data = null, buf = '';
+    s.write('220 test\r\n');
+    s.on('error', () => {});
+    s.on('data', (chunk) => {
+      buf += chunk;
+      let i;
+      while ((i = buf.indexOf('\r\n')) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        if (data) {
+          if (line === '.') { mails.push(data.join('\n')); data = null; s.write('250 ok\r\n'); } else data.push(line);
+        } else if (line === 'DATA') { data = []; s.write('354 go\r\n'); } else if (line === 'QUIT') s.end('221 bye\r\n');
+        else s.write('250 ok\r\n');
+      }
+    });
+  });
+  await new Promise((r) => { srv.listen(0, '127.0.0.1', r); });
+  return { mails, port: srv.address().port, close: () => srv.close() };
+}
+// Thay transport bằng bản ghi lại thư
+function record(fail) {
+  const sent = [];
+  setTransport({ sendMail: async (m) => { sent.push(m); if (fail) throw Object.assign(new Error('hỏng'), { code: 'EAUTH' }); } });
+  return sent;
+}
+scenario('FR-21: thông báo gửi email thật qua SMTP, đúng người nhận và link', async () => {
+  const smtp = await fakeSmtp();
+  setTransport(nodemailer.createTransport(smtpOptions({ SMTP_HOST: '127.0.0.1', SMTP_PORT: smtp.port })));
+  try {
+    await notify(sv, 'Bao cao tuan 1', 'Noi dung', '/student/reports');
+    await flushMail();
+  } finally { setTransport(undefined); smtp.close(); }
+  assert.equal(smtp.mails.length, 1);
+  assert.match(smtp.mails[0], /^To: sv\.cuong@thb\.edu\.vn$/m);
+  assert.match(smtp.mails[0], /^Subject: \[THB Careers\] Bao cao tuan 1$/m);
+  assert.match(smtp.mails[0], /\/student\/reports/);
+});
+scenario('NFR-05: gửi email lỗi vẫn lưu thông báo và thư sau vẫn gửi; tài khoản khóa không nhận email', async () => {
+  await query('DELETE FROM notifications');
+  try {
+    record(true);
+    await notify(sv, 'a');
+    await flushMail();
+    assert.equal((await inbox(sv)).length, 1);
+    const sent = record();
+    await query('UPDATE users SET is_active = 0 WHERE id = ?', [sv]);
+    await notify(sv, 'b');
+    await flushMail();
+    await query('UPDATE users SET is_active = 1 WHERE id = ?', [sv]);
+    await notify(sv, 'c');
+    await flushMail();
+    assert.deepEqual(sent.map((m) => m.subject), ['[THB Careers] c']);
+  } finally {
+    setTransport(undefined);
+    await query('UPDATE users SET is_active = 1 WHERE id = ?', [sv]);
+  }
+});
+scenario('BR-12: cảnh báo trễ gửi email sau khi commit; transaction bị hủy thì không gửi', async () => {
+  await query("DELETE FROM audit_logs WHERE action = 'LATE_REPORT_ALERT'");
+  await query("UPDATE internships SET status = 'ACTIVE' WHERE id = ?", [it.id]);
+  const sent = record();
+  try {
+    await query('RENAME TABLE audit_logs TO audit_logs_x'); // ép lỗi giữa transaction
+    try { assert.equal(await scanLateReports(), 0); } finally { await query('RENAME TABLE audit_logs_x TO audit_logs'); }
+    await transaction(async (c) => { await notify(sv, 'hủy', null, null, c); throw new Error('hủy'); }).catch(() => {});
+    await flushMail();
+    assert.equal(sent.length, 0);
+    assert.equal(await scanLateReports(), 1);
+    await flushMail();
+    const to = sent.map((m) => m.to);
+    assert.ok(to.includes('sv.cuong@thb.edu.vn') && to.includes('gv.an@thb.edu.vn') && to.includes('truong@thb.edu.vn'));
+    assert.equal(await scanLateReports(), 0);
+    await flushMail();
+    assert.equal(sent.length, to.length);
+  } finally { setTransport(undefined); }
+});
+test('Nội dung email: thoát HTML, dồn về MAIL_REDIRECT_TO, chưa cấu hình thì không gửi', async () => {
+  const old = process.env.MAIL_REDIRECT_TO;
+  const mail = () => buildMail({ to: 'a@x.vn', name: '<b>An', title: 'T', body: '<script>', link: '/x' });
+  try {
+    delete process.env.MAIL_REDIRECT_TO;
+    assert.equal(mail().to, 'a@x.vn');
+    assert.ok(!mail().html.includes('<script>') && !mail().html.includes('<b>An'));
+    process.env.MAIL_REDIRECT_TO = 'toi@x.vn';
+    assert.equal(mail().to, 'toi@x.vn');
+    assert.match(mail().subject, /a@x\.vn/);
+  } finally { if (old === undefined) delete process.env.MAIL_REDIRECT_TO; else process.env.MAIL_REDIRECT_TO = old; }
+  assert.equal(smtpOptions({}), null);
+  assert.equal(smtpOptions({ SMTP_HOST: 'h' }).secure, true);
+  assert.equal(smtpOptions({ SMTP_HOST: 'h', SMTP_PORT: '587' }).secure, false);
+  await assert.rejects(sendMail(mail()), /Chưa cấu hình/);
 });
 test('lateRun và giờ chạy kế tiếp', () => {
   assert.equal(lateRun([1, 2, 4], 2), 2);

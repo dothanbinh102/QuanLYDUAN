@@ -12,6 +12,7 @@
     "db:seed": "node database/seed.js",
     "test": "node --experimental-test-module-mocks --test \"tests/**/*.test.js\"",
     "job:daily": "node scripts/run-daily-job.js",
+    "mail:test": "node scripts/test-mail.js",
     "db:demo": "node scripts/demo-dn-gvhd.js"
   },
   "dependencies": {
@@ -21,7 +22,8 @@
     "express": "^4.21.1",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
-    "mysql2": "^3.11.3"
+    "mysql2": "^3.11.3",
+    "nodemailer": "^11.1.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.7"

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { AppError, asyncHandler as h } from '../../utils/AppError.js';
 import { requireAuth } from '../../middlewares/auth.js';
 import { query } from '../../config/db.js';
+import { emailNotification } from './mailer.js';
 
 const r = Router();
 r.use(requireAuth);
@@ -27,9 +28,14 @@ r.patch('/:id/read', h(async (req, res) => {
 export default r;
 
 // Dùng ở module khác: await notify(userId, 'Tiêu đề', 'Nội dung', '/student/applications')
-// conn: kết nối transaction (nếu thông báo phải được lưu cùng thao tác chính)
-export const notify = (userId, title, body = null, link = null, conn = null) => {
+// Lưu thông báo trong app rồi gửi email (FR-21).
+// conn: kết nối transaction (nếu thông báo phải được lưu cùng thao tác chính). Khi đó chưa gửi email,
+// vì transaction có thể bị hủy; nơi gọi tự gọi emailNotification(...) sau khi commit.
+export const notify = async (userId, title, body = null, link = null, conn = null) => {
   const sql = 'INSERT INTO notifications (user_id, title, body, link) VALUES (?,?,?,?)';
   const params = [userId, String(title).slice(0, 200), body, link];
-  return conn ? conn.execute(sql, params) : query(sql, params);
+  if (conn) return conn.execute(sql, params);
+  const result = await query(sql, params);
+  emailNotification(userId, title, body, link);
+  return result;
 };
