@@ -27,13 +27,17 @@ export function AuthProvider({ children }) {
     return user;
   };
 
-  const logout = async () => {
-    await authApi.logout();
+  const clearSession = () => {
     localStorage.removeItem('token');
     setUser(null);
   };
 
-  return <AuthContext.Provider value={{ user, loading, login, logout }}>{children}</AuthContext.Provider>;
+  const logout = async () => {
+    await authApi.logout();
+    clearSession();
+  };
+
+  return <AuthContext.Provider value={{ user, loading, login, logout, clearSession }}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);

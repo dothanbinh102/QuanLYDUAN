@@ -2,6 +2,17 @@ import { query, transaction } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { audit, safeNotify } from '../school/school.service.js';
 
+// FR-21 / BR-16: người nhận phải là HR đang hoạt động của DN sở hữu bài.
+async function hrRecipients(conn, companyId) {
+  const [rows] = await conn.execute(
+    "SELECT id FROM users WHERE company_id = ? AND role = 'COMPANY' AND is_active = 1", [companyId]);
+  return rows;
+}
+
+async function notifyHr(recipients, title, body) {
+  await Promise.all(recipients.map(({ id }) => safeNotify(id, title, body, '/company/applicants')));
+}
+
 const openStatuses = "'SUBMITTED','REVIEWING','INTERVIEW','OFFERED'";
 const inScope = `((jr.job_type = 'INTERNSHIP' AND s.is_eligible = 1 AND ip.status = 'OPEN'
                    AND s.period_id = COALESCE(jp.period_id,jr.period_id)
@@ -85,10 +96,11 @@ export async function apply(req, res) {
   const { postId, coverLetter } = req.body;
   if (!positiveId(postId)) throw new AppError('Bài đăng không hợp lệ');
   const note = optionalText(coverLetter, 8000, 'Thư ứng tuyển');
-  const id = await transaction(async (conn) => {
+  const { id, hr, title } = await transaction(async (conn) => {
     const s = await currentStudent(req.user.id, conn);
     const [[post]] = await conn.execute(
-      `SELECT jp.id, jr.job_type, COALESCE(jp.period_id,jr.period_id) period_id
+      `SELECT jp.id, jr.job_type, jr.company_id, COALESCE(jp.title,jr.title) title,
+              COALESCE(jp.period_id,jr.period_id) period_id
        FROM job_posts jp ${candidateJoins} JOIN students s ON s.id = ?
        WHERE jp.id = ? AND ${openPost} AND ${inScope} FOR UPDATE`, [s.id, postId]);
     if (!post) throw new AppError('Vị trí không còn tuyển hoặc không dành cho bạn', 409);
@@ -106,8 +118,9 @@ export async function apply(req, res) {
       'INSERT INTO applications (post_id, student_id, cover_letter, cv_url) VALUES (?,?,?,?)',
       [post.id, s.id, note, s.cv_url]);
     await audit(conn, req.user.id, 'APPLICATION_SUBMIT', 'applications', result.insertId, null, 'SUBMITTED', 'Sinh viên nộp đơn');
-    return result.insertId;
+    return { id: result.insertId, hr: await hrRecipients(conn, post.company_id), title: post.title };
   });
+  await notifyHr(hr, 'Có đơn ứng tuyển mới', title);
   res.status(201).json({ id, message: 'Đã nộp đơn' });
 }
 
@@ -167,7 +180,7 @@ async function acceptWithRetry(work) {
 }
 
 export async function acceptOffer(req, res) {
-  const type = await acceptWithRetry(async (conn) => {
+  const { type, hr, title } = await acceptWithRetry(async (conn) => {
     // BR-08 / NFR-08: mọi yêu cầu xác nhận của cùng SV phải qua khóa này.
     const s = await currentStudent(req.user.id, conn);
     const app = await ownedApplication(conn, req, s);
@@ -212,8 +225,9 @@ export async function acceptOffer(req, res) {
         await audit(conn, req.user.id, 'APPLICATION_CLOSE_OTHER', 'applications', other.id, other.status, 'CLOSED', 'Bài đăng đã đủ số lượng');
       }
     }
-    return app.job_type;
+    return { type: app.job_type, hr: await hrRecipients(conn, app.company_id), title: app.title };
   });
+  await notifyHr(hr, type === 'FULLTIME' ? 'Ứng viên đã xác nhận nhận việc' : 'Sinh viên đã xác nhận nơi thực tập', title);
   res.json({ message: type === 'FULLTIME' ? 'Đã xác nhận nhận việc' : 'Đã xác nhận nơi thực tập' });
 }
 
@@ -228,14 +242,10 @@ export async function declineOffer(req, res) {
     await conn.execute("UPDATE applications SET status = 'DECLINED' WHERE id = ?", [a.id]);
     await audit(conn, req.user.id, 'APPLICATION_DECLINE', 'applications', a.id, a.status, 'DECLINED',
       reason || 'Sinh viên từ chối offer');
-    const [hr] = await conn.execute(
-      "SELECT id FROM users WHERE company_id = ? AND role = 'COMPANY' AND is_active = 1", [a.company_id]);
-    return { ...a, hr };
+    return { ...a, hr: await hrRecipients(conn, a.company_id) };
   });
   // Báo HR sau khi transaction xong; lỗi thông báo không làm hỏng thao tác chính (NFR-05).
-  for (const { id } of app.hr) {
-    safeNotify(id, 'Sinh viên từ chối offer', app.title + (reason ? ' – ' + reason : ''), '/company/applicants');
-  }
+  await notifyHr(app.hr, 'Sinh viên từ chối offer', app.title + (reason ? ' – ' + reason : ''));
   res.json({ message: 'Đã từ chối offer' });
 }
 
@@ -362,12 +372,16 @@ const reportInternship = `SELECT i.id, i.status, COALESCE(i.start_date,p.start_d
 export async function getWeeklyReports(req, res) {
   const s = await currentStudent(req.user.id);
   const [it] = await query(reportInternship, [s.id, s.period_id]);
-  if (!it) return res.json({ reports: [], canSubmit: false, maxWeeks: 0 });
+  if (!it) return res.json({ reports: [], canSubmit: false, canRevise: false, maxWeeks: 0 });
   const { maxWeeks } = reportSchedule(it, 1);
   const reports = await query(
-    `SELECT id, week_no, content, file_url, submitted_at, is_late, mentor_confirmed, mentor_note, lecturer_comment
+    `SELECT id, week_no, content, file_url, submitted_at, is_late, mentor_confirmed, needs_revision, mentor_note, lecturer_comment
      FROM weekly_reports WHERE internship_id = ? ORDER BY week_no`, [it.id]);
-  res.json({ reports, maxWeeks, canSubmit: it.status === 'ACTIVE' && it.today >= it.start_date });
+  res.json({
+    reports, maxWeeks,
+    canSubmit: it.status === 'ACTIVE' && it.today >= it.start_date,
+    canRevise: ['ACTIVE', 'PENDING_EVAL'].includes(it.status),
+  });
 }
 
 // BR-12: ghi đúng hạn/trễ theo lịch của đợt; báo cáo thuộc đúng hồ sơ SV.
@@ -376,17 +390,32 @@ export async function submitWeeklyReport(req, res) {
   const content = optionalText(req.body.content, 12000, 'Nội dung');
   const file = documentUrl(req.body.fileUrl);
   if (!positiveId(weekNo) || Number(weekNo) > 10000 || !content) throw new AppError('Nhập số tuần và nội dung báo cáo');
-  await transaction(async (conn) => {
+  const revised = await transaction(async (conn) => {
     const s = await currentStudent(req.user.id, conn);
     const [[it]] = await conn.execute(reportInternship + ' FOR UPDATE', [s.id, s.period_id]);
-    if (!it || it.status !== 'ACTIVE') throw new AppError('Bạn chưa có nơi thực tập đang hoạt động', 409);
+    if (!it || !['ACTIVE', 'PENDING_EVAL'].includes(it.status)) {
+      throw new AppError('Hồ sơ thực tập hiện không nhận báo cáo', 409);
+    }
+    const [[existing]] = await conn.execute(
+      `SELECT id, needs_revision, mentor_confirmed FROM weekly_reports
+       WHERE internship_id = ? AND week_no = ? FOR UPDATE`, [it.id, weekNo]);
+    if (existing) {
+      // FR-17 / FR-18 / BR-12: nộp lại theo yêu cầu, giữ thời điểm và hạn của lần nộp đầu.
+      if (!existing.needs_revision || existing.mentor_confirmed) throw new AppError('Bạn đã nộp báo cáo cho tuần này', 409);
+      await conn.execute(
+        'UPDATE weekly_reports SET content = ?, file_url = ?, needs_revision = 0 WHERE id = ?',
+        [content, file, existing.id]);
+      await audit(conn, req.user.id, 'WEEKLY_REPORT_RESUBMIT', 'weekly_reports', existing.id,
+        'NEEDS_REVISION', 'SUBMITTED', 'Sinh viên nộp lại báo cáo theo yêu cầu của mentor');
+      return true;
+    }
+    if (it.status !== 'ACTIVE') throw new AppError('Đợt thực tập đã kết thúc, chỉ có thể bổ sung báo cáo được yêu cầu', 409);
     const { maxWeeks, weekStart, deadline } = reportSchedule(it, Number(weekNo));
     if (Number(weekNo) > maxWeeks || it.today < weekStart) throw new AppError('Tuần báo cáo chưa bắt đầu hoặc ngoài kỳ thực tập', 409);
-    const [[existing]] = await conn.execute('SELECT id FROM weekly_reports WHERE internship_id = ? AND week_no = ?', [it.id, weekNo]);
-    if (existing) throw new AppError('Bạn đã nộp báo cáo cho tuần này', 409);
     await conn.execute(
       'INSERT INTO weekly_reports (internship_id, week_no, content, file_url, is_late) VALUES (?,?,?,?,?)',
       [it.id, weekNo, content, file, it.today > deadline]);
+    return false;
   });
-  res.status(201).json({ message: 'Đã nộp báo cáo tuần' });
+  res.status(revised ? 200 : 201).json({ message: revised ? 'Đã nộp lại báo cáo tuần' : 'Đã nộp báo cáo tuần' });
 }

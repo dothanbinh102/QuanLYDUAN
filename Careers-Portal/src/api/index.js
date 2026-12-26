@@ -5,6 +5,8 @@ export const authApi = {
   login: (email, password) => api.post('/auth/login', { email, password }, { withCredentials: true }),
   logout: () => api.post('/auth/logout', null, { withCredentials: true }),
   me: () => api.get('/auth/me'),
+  requestPasswordReset: (email) => api.post('/auth/forgot-password', { email }),
+  resetPassword: (data) => api.post('/auth/reset-password', data, { withCredentials: true }),
   registerCompany: (data) => api.post('/auth/register-company', data),
 };
 

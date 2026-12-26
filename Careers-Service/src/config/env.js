@@ -12,6 +12,7 @@ export const env = {
     // MySQL 8 (caching_sha2_password) cần cờ này khi kết nối không TLS. Chỉ bật cho máy local.
     allowPublicKeyRetrieval: process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
   },
+  passwordResetMinutes: Number(process.env.PASSWORD_RESET_MINUTES || 30),
   jwt: {
     secret: process.env.JWT_SECRET || 'dev_secret',
     expiresIn: '15m',

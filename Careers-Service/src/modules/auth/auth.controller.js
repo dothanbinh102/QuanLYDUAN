@@ -4,10 +4,11 @@ import jwt from 'jsonwebtoken';
 import { query } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { AppError } from '../../utils/AppError.js';
+import { sessionVersion } from './session.js';
 
-const sign = (u) => jwt.sign({ id: u.id, role: u.role, email: u.email }, env.jwt.secret, {
-  expiresIn: env.jwt.expiresIn,
-});
+const sign = (u) => jwt.sign({
+  id: u.id, role: u.role, email: u.email, version: sessionVersion(u.password_hash),
+}, env.jwt.secret, { expiresIn: env.jwt.expiresIn });
 // NFR-01: dùng khóa riêng cho refresh token để token này không thể gọi API.
 const refreshKey = createHmac('sha256', env.jwt.secret).update('thb-auth-refresh').digest();
 const refreshCookie = 'thb_refresh';
@@ -27,7 +28,7 @@ export async function login(req, res) {
     throw new AppError('Email hoặc mật khẩu không đúng', 401);
   }
   if (!user.is_active) throw new AppError('Tài khoản đã bị khóa', 403);
-  const refreshToken = jwt.sign({ sub: String(user.id) }, refreshKey, {
+  const refreshToken = jwt.sign({ sub: String(user.id), version: sessionVersion(user.password_hash) }, refreshKey, {
     algorithm: 'HS256',
     expiresIn: env.jwt.refreshSeconds,
   });
@@ -42,22 +43,29 @@ export async function refresh(req, res) {
   const cookie = (req.headers.cookie || '').split(';')
     .map((part) => part.trim())
     .find((part) => part.startsWith(refreshCookie + '='));
-  let userId;
+  let session;
   try {
     const token = cookie?.slice(refreshCookie.length + 1);
-    userId = jwt.verify(token, refreshKey, { algorithms: ['HS256'] }).sub;
+    session = jwt.verify(token, refreshKey, { algorithms: ['HS256'] });
   } catch {
     throw new AppError('Phiên đăng nhập hết hạn', 401);
   }
 
   // BR-20: tài khoản đã khóa không được cấp access token mới.
-  const [user] = await query('SELECT id, email, role, is_active FROM users WHERE id = ?', [userId]);
-  if (!user?.is_active) throw new AppError('Phiên đăng nhập không còn hiệu lực', 401);
+  const [user] = await query('SELECT id, email, role, is_active, password_hash FROM users WHERE id = ?', [session.sub]);
+  if (!user?.is_active || session.version !== sessionVersion(user.password_hash)) {
+    throw new AppError('Phiên đăng nhập không còn hiệu lực', 401);
+  }
   res.set('Cache-Control', 'no-store').json({ token: sign(user) });
 }
 
+export function clearRefreshCookie(res) {
+  res.clearCookie(refreshCookie, cookieOptions);
+}
+
 export function logout(req, res) {
-  res.clearCookie(refreshCookie, cookieOptions).status(204).end();
+  clearRefreshCookie(res);
+  res.status(204).end();
 }
 
 // Doanh nghiệp tự đăng ký -> trạng thái chờ trường xác minh

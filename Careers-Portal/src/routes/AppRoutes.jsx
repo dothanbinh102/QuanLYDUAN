@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute.jsx';
 import AppLayout from '../layouts/AppLayout.jsx';
 import LoginPage from '../pages/auth/LoginPage.jsx';
+import PasswordResetPage from '../pages/auth/PasswordResetPage.jsx';
 import NotificationsPage from '../pages/common/NotificationsPage.jsx';
 // Nhà trường (TV1)
 import SchoolDashboard from '../pages/school/SchoolDashboard.jsx';
@@ -34,6 +35,8 @@ export default function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<PasswordResetPage key="request" />} />
+      <Route path="/reset-password" element={<PasswordResetPage key="reset" reset />} />
 
       <Route element={<ProtectedRoute roles={['SCHOOL']} />}>
         <Route path="/school" element={<AppLayout />}>

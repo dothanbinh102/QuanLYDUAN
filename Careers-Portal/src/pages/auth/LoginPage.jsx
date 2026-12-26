@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth, HOME_BY_ROLE } from '../../context/AuthContext.jsx';
 
 export default function LoginPage() {
@@ -40,6 +40,7 @@ export default function LoginPage() {
         </label>
         {error && <p className="error">{error}</p>}
         <button className="btn primary" disabled={busy}>{busy ? 'Đang vào…' : 'Đăng nhập'}</button>
+        <Link to="/forgot-password">Quên mật khẩu?</Link>
       </form>
     </div>
   );

@@ -18,7 +18,13 @@ mock.module(new URL('../src/config/db.js', import.meta.url).href, {
   namedExports: {
     pool: {},
     transaction: async () => {},
-    query: async (sql, [value]) => {
+    query: async (sql, [value, id, previousHash]) => {
+      if (sql.startsWith('UPDATE users SET password_hash')) {
+        const user = users.find((item) => item.id === id && item.is_active && item.password_hash === previousHash);
+        if (!user) return { affectedRows: 0 };
+        user.password_hash = value;
+        return { affectedRows: 1 };
+      }
       const key = sql.includes('WHERE email =') ? 'email' : 'id';
       return users.filter((user) => user[key] === value || String(user[key]) === value);
     },
@@ -120,4 +126,57 @@ test('FR-01: đăng xuất gửi chỉ thị xóa refresh cookie', async () => {
   assert.equal(response.status, 204);
   assert.match(response.headers.get('set-cookie'), /^thb_refresh=;/);
   assert.match(response.headers.get('set-cookie'), /Expires=Thu, 01 Jan 1970/);
+});
+
+function postAuth(path, data) {
+  return fetch(baseURL + '/auth/' + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+}
+
+test('FR-01 / BR-20: email đặt lại, một lần sử dụng và thu hồi phiên cũ', async () => {
+  const { setTransport } = await import('../src/modules/common/mailer.js');
+  const mails = [];
+  setTransport({ sendMail: async (mail) => { mails.push(mail); } });
+  const originalRedirect = process.env.MAIL_REDIRECT_TO;
+  delete process.env.MAIL_REDIRECT_TO;
+  const student = users[1];
+  try {
+    const oldLogin = await login(student.email);
+    const cookie = oldLogin.headers.get('set-cookie').split(';')[0];
+    const { token: access } = await oldLogin.json();
+    const known = await postAuth('forgot-password', { email: student.email });
+    const unknown = await postAuth('forgot-password', { email: 'unknown@example.test' });
+    assert.equal(known.status, 202);
+    assert.equal(unknown.status, 202);
+    assert.deepEqual(await known.json(), await unknown.json());
+    assert.equal(mails.length, 1);
+    assert.equal(mails[0].to, student.email);
+    const url = new URL(mails[0].text.match(/https?:\/\/\S+/)[0]);
+    assert.equal(url.pathname, '/reset-password');
+    const token = new URLSearchParams(url.hash.slice(1)).get('token');
+    const claims = jwt.decode(token);
+    assert.equal(claims.exp - claims.iat, Number(process.env.PASSWORD_RESET_MINUTES || 30) * 60);
+    const newPassword = 'New-password-UI';
+    const body = { token, password: newPassword, confirmation: newPassword };
+    assert.equal((await postAuth('reset-password', { ...body, token: 'invalid' })).status, 400);
+    assert.equal((await postAuth('reset-password', { ...body, confirmation: 'different' })).status, 400);
+    const responses = await Promise.all([postAuth('reset-password', body), postAuth('reset-password', body)]);
+    assert.deepEqual(responses.map((r) => r.status).sort(), [200, 400]);
+    assert.equal(mails.length, 2);
+    assert.equal(mails[1].to, student.email);
+    assert.ok(!mails[1].text.includes(newPassword));
+    assert.equal((await login(student.email)).status, 401);
+    assert.equal((await login(student.email, newPassword)).status, 200);
+    assert.equal((await refresh(cookie)).status, 401);
+    const me = await fetch(baseURL + '/auth/me', { headers: { Authorization: 'Bearer ' + access } });
+    assert.equal(me.status, 401);
+  } finally {
+    student.password_hash = passwordHash;
+    setTransport(null);
+    if (originalRedirect === undefined) delete process.env.MAIL_REDIRECT_TO;
+    else process.env.MAIL_REDIRECT_TO = originalRedirect;
+  }
 });

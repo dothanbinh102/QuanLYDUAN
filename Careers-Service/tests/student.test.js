@@ -110,6 +110,8 @@ scenario('FR-07 / BR-16 / NFR-02: PDF của SV, link ký, HR chỉ mở CV của
   const applied = await call('POST', '/applications', { postId });
   assert.equal(applied.status, 201, await applied.clone().text());
   const { id } = await applied.json();
+  const notices = await query("SELECT user_id,link FROM notifications WHERE title = 'Có đơn ứng tuyển mới' AND body = 'CV test'");
+  assert.deepEqual(notices, [{ user_id: company.id, link: '/company/applicants' }]);
   assert.equal((await call('GET', '/applications/' + id + '/cv-link', undefined, [company.id, 'COMPANY'])).status, 200);
   assert.equal((await call('GET', '/applications/' + id + '/cv-link', undefined, [secondCompany.id, 'COMPANY'])).status, 403);
   await query('DELETE FROM applications WHERE id = ?', [id]);
@@ -164,6 +166,9 @@ scenario('FR-12 / BR-08: hai offer xác nhận đồng thời chỉ tạo một 
   const apps = await (await call('GET', '/applications')).json();
   assert.equal(apps.filter((item) => [a, b].includes(item.id) && item.auto_closed === 1).length, 1);
   assert.equal(apps.filter((item) => [a, b].includes(item.id) && item.status === 'CLOSED').length, 1, 'BR-08: đơn còn lại -> Đã đóng');
+  const notices = await query(
+    "SELECT user_id,link FROM notifications WHERE title = 'Sinh viên đã xác nhận nơi thực tập' AND body IN ('Offer A','Offer B')");
+  assert.deepEqual(notices, [{ user_id: company.id, link: '/company/applicants' }]);
 });
 
 scenario('docs/trang-thai.md mục 4: Trúng tuyển -> SV từ chối (DECLINED), chặn bước chuyển trái phép', async () => {
@@ -285,4 +290,33 @@ scenario('FR-17 / BR-12: báo cáo trễ, chặn nộp trùng và ẩn điểm t
   await query("UPDATE internships SET status = 'FINALIZED' WHERE student_id = ? AND period_id = ?", [student.id, period]);
   const finalized = await (await call('GET', '/internships')).json();
   assert.equal(Number(finalized.find((item) => item.status === 'FINALIZED').final_score), 8);
+});
+
+scenario('FR-17 / FR-18 / BR-12: mentor yêu cầu, sinh viên nộp lại và mentor xác nhận', async () => {
+  const mentor = await one("SELECT id FROM users WHERE email = 'mentor@fpt-demo.vn'");
+  const internship = await one('SELECT id FROM internships WHERE student_id = ? AND period_id = ?', [student.id, period]);
+  await query("UPDATE internships SET mentor_user_id = ?, status = 'PENDING_EVAL' WHERE id = ?", [mentor.id, internship.id]);
+  const initial = await one('SELECT * FROM weekly_reports WHERE internship_id = ? AND week_no = 1', [internship.id]);
+  const mentorPath = '/../company/mentor/reports/' + initial.id;
+  const revisions = await call('PATCH', mentorPath + '/request-revision', { note: 'Bổ sung kết quả cụ thể' }, [mentor.id, 'MENTOR']);
+  assert.equal(revisions.status, 200, await revisions.text());
+  const waiting = await (await call('GET', '/weekly-reports')).json();
+  assert.equal(waiting.canSubmit, false);
+  assert.equal(waiting.canRevise, true);
+  assert.equal(waiting.reports.find((item) => item.id === initial.id).needs_revision, 1);
+  const payload = { weekNo: 1, content: 'Đã bổ sung kết quả', fileUrl: 'https://example.test/report.pdf' };
+  assert.equal((await call('POST', '/weekly-reports', payload, [other.user_id, 'STUDENT'])).status, 409);
+  const response = await call('POST', '/weekly-reports', payload);
+  assert.equal(response.status, 200, await response.text());
+  const updated = await one('SELECT * FROM weekly_reports WHERE id = ?', [initial.id]);
+  assert.equal(updated.needs_revision, 0);
+  assert.equal(updated.mentor_confirmed, 0);
+  assert.equal(updated.content, payload.content);
+  assert.equal(updated.file_url, payload.fileUrl);
+  assert.equal(updated.submitted_at, initial.submitted_at);
+  assert.equal(updated.is_late, initial.is_late);
+  assert.equal((await call('POST', '/weekly-reports', payload)).status, 409);
+  const confirm = await call('PATCH', mentorPath + '/confirm', {}, [mentor.id, 'MENTOR']);
+  assert.equal(confirm.status, 200, await confirm.text());
+  assert.equal((await call('POST', '/weekly-reports', payload)).status, 409);
 });
