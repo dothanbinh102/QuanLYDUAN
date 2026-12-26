@@ -54,8 +54,11 @@ export async function dashboard(req, res) {
   // G2: thời gian từ khi DN gửi yêu cầu đến khi bài được xuất bản (ngày làm việc)
   const published = await query(
     `SELECT jr.submitted_at, jp.published_at FROM job_posts jp JOIN job_requests jr ON jr.id = jp.request_id
-     WHERE jp.published_at IS NOT NULL AND (? IS NULL OR jr.period_id = ?) AND (? IS NULL OR jr.company_id = ?)`,
-    [periodId, periodId, companyId, companyId]);
+     WHERE jp.published_at IS NOT NULL
+       AND (? IS NULL OR COALESCE(jp.period_id, jr.period_id) = ?)
+       AND (? IS NULL OR jp.major = ?)
+       AND (? IS NULL OR jr.company_id = ?)`,
+    [periodId, periodId, major, major, companyId, companyId]);
   const avgProcessing = published.length
     ? published.reduce((t, r) => t + businessDays(r.submitted_at, r.published_at), 0) / published.length : null;
 
@@ -118,8 +121,12 @@ export async function dashboard(req, res) {
          AND NOT EXISTS (SELECT 1 FROM internships i WHERE i.student_id = s.id AND i.status IN ${VALID})`),
   };
 
+  const majors = (await query(
+    "SELECT DISTINCT major FROM students WHERE major IS NOT NULL AND major <> '' ORDER BY major")).map((r) => r.major);
+
   res.json({
     students,
+    majors,
     metrics: {
       placementRate: ratio(placed, students),
       offerRate: ratio(offered, apps),
@@ -470,9 +477,10 @@ export async function reviewJobRequest(req, res) {
     let postId = null;
     if (to === 'APPROVED') {
       // Đã duyệt -> tạo 1 Bài đăng ở trạng thái Bản nháp, giữ nguyên yêu cầu gốc
+      const draftContent = [jr.description, jr.requirements].filter(Boolean).join('\n\n') || null;
       const [p] = await c.execute(
         'INSERT INTO job_posts (request_id, title, content, period_id, status) VALUES (?,?,?,?, \'DRAFT\')',
-        [jr.id, jr.title, jr.requirements, jr.period_id]);
+        [jr.id, jr.title, draftContent, jr.period_id]);
       postId = p.insertId;
     }
     await audit(c, req.user.id, `REQUEST_${req.body.action}`, 'job_request', jr.id, jr.status, to, note);
@@ -507,11 +515,18 @@ export async function updatePost(req, res) {
   const { title, content, major, periodId } = req.body;
   if (isBlank(title)) throw new AppError('Nhập tiêu đề bài đăng');
   if (String(title).length > 200) throw new AppError('Tiêu đề tối đa 200 ký tự');
-  const [post] = await query('SELECT status FROM job_posts WHERE id = ?', [req.params.id]);
+  const [post] = await query(
+    `SELECT jp.status, jr.job_type FROM job_posts jp JOIN job_requests jr ON jr.id = jp.request_id WHERE jp.id = ?`,
+    [req.params.id]);
   if (!post) throw new AppError('Không tìm thấy bài đăng', 404);
   if (post.status === 'CLOSED') throw new AppError('Bài đã đóng, không sửa được', 409);
+  const cleanMajor = isBlank(major) ? null : String(major).trim();
+  const cleanPeriod = idOf(periodId);
+  if (post.status === 'PUBLISHED' && post.job_type === 'INTERNSHIP' && (!cleanMajor || !cleanPeriod)) {
+    throw new AppError('Bài thực tập đang xuất bản phải gắn ngành và đợt (BR-06)');
+  }
   await query('UPDATE job_posts SET title = ?, content = ?, major = ?, period_id = ? WHERE id = ?',
-    [String(title).trim(), content || null, major || null, idOf(periodId), req.params.id]);
+    [String(title).trim(), content || null, cleanMajor, cleanPeriod, req.params.id]);
   await audit(null, req.user.id, 'EDIT_POST', 'job_post', Number(req.params.id));
   res.json({ message: 'Đã lưu bài đăng' });
 }
@@ -598,12 +613,14 @@ export async function confirmInternship(req, res) {
     if (row.status !== 'PENDING_CONFIRM') throw new AppError(`Không thể xác nhận thực tập ở trạng thái ${row.status}`, 409);
     await c.execute('UPDATE internships SET status = ?, status_note = ? WHERE id = ?', [to, reason, row.id]);
     if (to === 'ACTIVE') {
-      // BR-08: SV đã có nơi -> các đơn thực tập còn mở chuyển Đã đóng (CLOSED).
+      // BR-08: SV đã có nơi -> mọi đơn thực tập còn mở (gồm cả OFFERED) trong đợt chuyển Đã đóng (CLOSED).
       await c.execute(
         `UPDATE applications a JOIN job_posts jp ON jp.id = a.post_id JOIN job_requests jr ON jr.id = jp.request_id
          SET a.status = 'CLOSED'
-         WHERE a.student_id = ? AND jr.job_type = 'INTERNSHIP' AND a.status IN ('SUBMITTED','REVIEWING','INTERVIEW')`,
-        [row.student_id]);
+         WHERE a.student_id = ? AND jr.job_type = 'INTERNSHIP'
+           AND (? IS NULL OR COALESCE(jp.period_id, jr.period_id) = ?)
+           AND a.status IN ('SUBMITTED','REVIEWING','INTERVIEW','OFFERED')`,
+        [row.student_id, row.period_id, row.period_id]);
     }
     if (to === 'REJECTED') {
       // BR-19: bị từ chối khi còn dưới N ngày đến hạn -> hạn của SV này lùi thêm M ngày làm việc
@@ -867,7 +884,7 @@ export async function unlockResult(req, res) {
     if (!it) throw new AppError('Không tìm thấy thực tập', 404);
     if (it.status !== 'FINALIZED') throw new AppError('Kết quả chưa chốt, không cần mở khóa', 409);
     await c.execute(
-      `UPDATE internships SET status = 'PENDING_EVAL', final_result = NULL, finalized_at = NULL, finalized_by = NULL
+      `UPDATE internships SET status = 'PENDING_EVAL', final_score = NULL, final_result = NULL, finalized_at = NULL, finalized_by = NULL
        WHERE id = ?`, [req.params.id]);
     await audit(c, req.user.id, 'UNLOCK_RESULT', 'internship', Number(req.params.id), 'FINALIZED', 'PENDING_EVAL', reason);
   });

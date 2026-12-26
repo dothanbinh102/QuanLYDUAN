@@ -33,26 +33,35 @@ async function alertInternship(id, threshold, schoolIds) {
     const [sent] = await c.execute(
       "SELECT to_status FROM audit_logs WHERE entity = 'internship' AND entity_id = ? AND action = ?", [id, ALERT]);
     const alerted = new Set(sent.map((x) => x.to_status));
-    const fresh = missingWeeks.filter((n) => !alerted.has(`W${n}`));
+    const lateSubmitted = parseWeeks(r.late);
+    // Tuần nộp trễ cũng tính vào chuỗi trễ liên tiếp (BR-12)
+    const lateWeeks = [...new Set([...missingWeeks, ...lateSubmitted])];
+    const freshMissing = missingWeeks.filter((n) => !alerted.has(`W${n}`));
+    // Nếu SV nộp trễ liên tiếp đủ ngưỡng trước khi job chạy (không còn missing), vẫn cảnh báo GVHD và Khoa
+    const freshLateOnly = lateSubmitted.filter((n) => !alerted.has(`W${n}`) && lateRun(lateWeeks, n) >= threshold);
+    const fresh = [...new Set([...freshMissing, ...freshLateOnly])].sort((a, b) => a - b);
     if (!fresh.length) return 0;
 
     const who = `${it.full_name} (${it.student_code})`;
-    const weeks = fresh.join(', ');
-    // Tuần nộp trễ cũng tính vào chuỗi trễ liên tiếp (BR-12)
-    const lateWeeks = [...missingWeeks, ...parseWeeks(r.late)];
     const run = Math.max(...fresh.map((n) => lateRun(lateWeeks, n)));
     const serious = run >= threshold;
 
-    await send(it.student_user_id, `Bạn chưa nộp báo cáo tuần ${weeks}`,
-      'Báo cáo đã quá hạn. Nộp ngay để GVHD theo dõi được tiến độ.', '/student/reports');
+    if (freshMissing.length) {
+      const missingStr = freshMissing.join(', ');
+      await send(it.student_user_id, `Bạn chưa nộp báo cáo tuần ${missingStr}`,
+        'Báo cáo đã quá hạn. Nộp ngay để GVHD theo dõi được tiến độ.', '/student/reports');
+    }
     if (it.lecturer_user_id) {
-      await send(it.lecturer_user_id, `${who} trễ báo cáo tuần ${weeks}`,
+      await send(it.lecturer_user_id, `${who} trễ báo cáo tuần ${fresh.join(', ')}`,
         serious ? `Đã trễ ${run} tuần liên tiếp, Khoa cũng được báo.` : null, `/lecturer/students/${id}`);
     }
     if (serious) {
+      const detail = missingWeeks.length
+        ? `Chưa nộp tuần ${missingWeeks.join(', ')}.`
+        : `Nộp trễ tuần ${lateSubmitted.join(', ')}.`;
       for (const uid of schoolIds) {
         await send(uid, `${who} trễ báo cáo ${run} tuần liên tiếp`,
-          `Chưa nộp tuần ${missingWeeks.join(', ')}.${it.lecturer_user_id ? '' : ' Sinh viên chưa có GVHD.'}`,
+          `${detail}${it.lecturer_user_id ? '' : ' Sinh viên chưa có GVHD.'}`,
           '/school/internships');
       }
     }

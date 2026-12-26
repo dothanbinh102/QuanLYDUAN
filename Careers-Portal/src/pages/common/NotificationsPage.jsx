@@ -14,8 +14,11 @@ export default function NotificationsPage() {
   const changed = () => { reload(); window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED)); };
 
   const open = async (n) => {
-    if (!n.is_read && !(await run(() => notificationApi.read(n.id)))) return;
-    if (n.link) navigate(n.link); else changed();
+    if (!n.is_read) {
+      if (!(await run(() => notificationApi.read(n.id)))) return;
+      window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
+    }
+    if (n.link) navigate(n.link); else reload();
   };
 
   return (

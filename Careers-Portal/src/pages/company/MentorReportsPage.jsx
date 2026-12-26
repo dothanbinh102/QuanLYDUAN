@@ -12,7 +12,7 @@ export default function MentorReportsPage() {
 
   const rows = (reports.data || []).filter((r) => !onlyPending || !r.mentor_confirmed);
   const confirm = (r) => run(() => companyApi.confirmReport(r.id, notes[r.id] || ''), () => {
-    reports.reload(); interns.reload();
+    setNotes((prev) => ({ ...prev, [r.id]: '' })); reports.reload(); interns.reload();
   });
 
   const askRevision = (r) => {

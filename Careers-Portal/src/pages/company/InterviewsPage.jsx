@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { companyApi } from '../../api/index.js';
 import { PageHeader, useFetch, DataState, Badge } from '../../components/ui.jsx';
-import { TableWrap, MODE_LABEL, fmtDateTime } from './common.jsx';
+import { TableWrap, MODE_LABEL, appBadge, fmtDateTime } from './common.jsx';
 
 // FR-11: danh sách lịch phỏng vấn của doanh nghiệp. Đặt lịch mới ở màn hình Ứng viên.
 export default function InterviewsPage() {
@@ -29,7 +29,7 @@ export default function InterviewsPage() {
                   <td>{iv.student_name}</td><td>{iv.student_code}</td><td>{iv.title}</td>
                   <td>{MODE_LABEL[iv.mode] || iv.mode}</td>
                   <td>{iv.location || '—'}{iv.note && <div className="muted">{iv.note}</div>}</td>
-                  <td><Badge value={iv.app_status} /></td>
+                  <td><Badge value={appBadge(iv.app_status, iv.job_type)} /></td>
                 </tr>
               ))}
             </tbody>

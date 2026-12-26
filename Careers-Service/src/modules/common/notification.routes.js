@@ -33,9 +33,10 @@ export default r;
 // vì transaction có thể bị hủy; nơi gọi tự gọi emailNotification(...) sau khi commit.
 export const notify = async (userId, title, body = null, link = null, conn = null) => {
   const sql = 'INSERT INTO notifications (user_id, title, body, link) VALUES (?,?,?,?)';
-  const params = [userId, String(title).slice(0, 200), body, link];
+  const safeLink = link != null ? String(link).slice(0, 255) : null;
+  const params = [userId, String(title).slice(0, 200), body, safeLink];
   if (conn) return conn.execute(sql, params);
   const result = await query(sql, params);
-  emailNotification(userId, title, body, link);
+  emailNotification(userId, title, body, safeLink);
   return result;
 };

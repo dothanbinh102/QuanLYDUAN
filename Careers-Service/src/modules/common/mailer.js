@@ -37,7 +37,9 @@ function getTransport() {
 }
 
 export function buildMail({ to, name, title, body, link }) {
-  const url = link ? env.clientUrl.replace(/\/$/, '') + link : null;
+  const url = link
+    ? (/^https?:\/\//i.test(link) ? link : `${env.clientUrl.replace(/\/$/, '')}/${String(link).replace(/^\//, '')}`)
+    : null;
   const footer = 'Thư tự động từ THB Careers, vui lòng không trả lời.';
   const redirect = process.env.MAIL_REDIRECT_TO; // chạy thử: dồn mọi thư về một hộp thư
   return {

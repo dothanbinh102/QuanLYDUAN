@@ -202,13 +202,30 @@ scenario('BR-12: cảnh báo trễ gửi email sau khi commit; transaction bị 
     assert.equal(sent.length, to.length);
   } finally { setTransport(undefined); }
 });
-test('Nội dung email: thoát HTML, dồn về MAIL_REDIRECT_TO, chưa cấu hình thì không gửi', async () => {
+scenario('BR-12: nộp trễ 2 tuần liên tiếp (không còn tuần thiếu) vẫn cảnh báo GVHD và Khoa, không trùng', async () => {
+  await query("UPDATE settings SET value = '2' WHERE `key` = 'late_weeks_alert'");
+  await query("UPDATE internships SET status = 'ACTIVE' WHERE id = ?", [it.id]);
+  await query('DELETE FROM weekly_reports WHERE internship_id = ?', [it.id]);
+  await query('DELETE FROM notifications');
+  await query("DELETE FROM audit_logs WHERE action = 'LATE_REPORT_ALERT'");
+  await dayOf(14);
+  await query("INSERT INTO weekly_reports (internship_id, week_no, content, is_late) VALUES (?, 1, 'trễ 1', 1), (?, 2, 'trễ 2', 1)", [it.id, it.id]);
+  assert.equal(await scanLateReports(), 1);
+  assert.equal((await inbox(sv)).length, 0, 'SV đã nộp nên không gửi tin chưa nộp');
+  assert.equal((await inbox(gv.user_id)).length, 1);
+  assert.match((await inbox(school))[0].title, /trễ báo cáo 2 tuần liên tiếp/);
+  assert.equal(await scanLateReports(), 0, 'quét lại không gửi trùng');
+});
+
+test('Nội dung email: thoát HTML, dồn về MAIL_REDIRECT_TO, chuẩn hóa link, chưa cấu hình thì không gửi', async () => {
   const old = process.env.MAIL_REDIRECT_TO;
-  const mail = () => buildMail({ to: 'a@x.vn', name: '<b>An', title: 'T', body: '<script>', link: '/x' });
+  const mail = (link = '/x') => buildMail({ to: 'a@x.vn', name: '<b>An', title: 'T', body: '<script>', link });
   try {
     delete process.env.MAIL_REDIRECT_TO;
     assert.equal(mail().to, 'a@x.vn');
     assert.ok(!mail().html.includes('<script>') && !mail().html.includes('<b>An'));
+    assert.match(mail('student/reports').text, /\/student\/reports/);
+    assert.match(mail('https://example.com/custom').text, /https:\/\/example\.com\/custom/);
     process.env.MAIL_REDIRECT_TO = 'toi@x.vn';
     assert.equal(mail().to, 'toi@x.vn');
     assert.match(mail().subject, /a@x\.vn/);

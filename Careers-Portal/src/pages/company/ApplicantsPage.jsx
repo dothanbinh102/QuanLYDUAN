@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { companyApi } from '../../api/index.js';
 import { PageHeader, useFetch, DataState, Badge } from '../../components/ui.jsx';
-import { TableWrap } from './common.jsx';
+import { TableWrap, JOB_TYPE_LABEL, appBadge } from './common.jsx';
 
 // Bước chuyển HR được làm, khớp HR_TRANSITIONS ở backend (docs/trang-thai.md mục 4).
 // Mời phỏng vấn đi qua form đặt lịch (FR-11).
@@ -61,7 +61,8 @@ export default function ApplicantsPage() {
           <tbody>
             {data?.map((a) => (
               <tr key={a.id}>
-                <td>{a.student_name}</td><td>{a.student_code}</td><td>{a.title}</td>
+                <td>{a.student_name}</td><td>{a.student_code}</td>
+                <td>{a.title}<div className="muted" style={{ fontSize: 12 }}>{JOB_TYPE_LABEL[a.job_type] || ''}</div></td>
                 <td>
                   {!a.cv_url ? <span className="muted">Không có CV</span>
                     : cv[a.id] ? <a href={cv[a.id]}>Tải CV (15 phút)</a>
@@ -73,7 +74,7 @@ export default function ApplicantsPage() {
                     </details>
                   )}
                 </td>
-                <td><Badge value={a.status} /></td>
+                <td><Badge value={appBadge(a.status, a.job_type)} /></td>
                 <td className="row-actions">
                   {CAN_SCHEDULE.includes(a.status) && (
                     <button className="btn ghost" onClick={() => openSchedule(a.id)}>Mời phỏng vấn</button>

@@ -16,6 +16,7 @@ export default function JobRequestsPage() {
 }
 
 const REQ_TABS = [['', 'Tất cả'], ['SUBMITTED', 'Đã gửi'], ['REVIEWING', 'Đang xem xét'], ['NEED_INFO', 'Cần bổ sung'], ['APPROVED', 'Đã duyệt'], ['REJECTED', 'Từ chối']];
+const WORK_MODE = { ONSITE: 'Tại văn phòng', HYBRID: 'Kết hợp', REMOTE: 'Từ xa' };
 
 function Requests({ onApproved }) {
   const [status, setStatus] = useState('');
@@ -61,9 +62,12 @@ function Requests({ onApproved }) {
                   {open === r.id && (
                     <tr key={`${r.id}-d`}><td colSpan="8">
                       <div className="row">
+                        <div><div className="note">Mô tả</div>{r.description || '—'}</div>
                         <div><div className="note">Yêu cầu</div>{r.requirements || '—'}</div>
+                        <div><div className="note">Hình thức</div>{WORK_MODE[r.work_mode] || '—'}</div>
                         <div><div className="note">Phụ cấp</div>{r.benefits || '—'}</div>
                         <div><div className="note">Địa điểm</div>{r.location || '—'}</div>
+                        <div><div className="note">Người liên hệ</div>{r.contact_person || '—'}</div>
                         <div><div className="note">Đợt</div>{r.period_name || '—'}</div>
                       </div>
                     </td></tr>

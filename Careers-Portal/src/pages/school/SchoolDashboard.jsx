@@ -31,13 +31,19 @@ const TODO = [
 export default function SchoolDashboard() {
   const periods = usePeriods();
   const [periodId, setPeriodId] = useState('');
+  const [major, setMajor] = useState('');           // FR-25: lọc theo ngành
   const [companyId, setCompanyId] = useState('');   // FR-25: lọc theo doanh nghiệp
   const [lecturerId, setLecturerId] = useState(''); // FR-25: lọc theo GVHD
   const companies = useFetch(() => schoolApi.companies('VERIFIED'));
   const lecturers = useFetch(() => schoolApi.lecturers());
   const { data, loading, error } = useFetch(
-    () => schoolApi.dashboard({ periodId: periodId || undefined, companyId: companyId || undefined, lecturerId: lecturerId || undefined }),
-    [periodId, companyId, lecturerId]);
+    () => schoolApi.dashboard({
+      periodId: periodId || undefined,
+      major: major || undefined,
+      companyId: companyId || undefined,
+      lecturerId: lecturerId || undefined,
+    }),
+    [periodId, major, companyId, lecturerId]);
 
   const exportCsv = async (kind, name) => {
     try {
@@ -50,6 +56,10 @@ export default function SchoolDashboard() {
       <PageHeader title="Tổng quan" sub={data ? `${data.students} sinh viên trong phạm vi đang xem` : 'Chỉ số theo đợt thực tập'}>
         <div className="toolbar" style={{ margin: 0 }}>
           <PeriodSelect periods={periods.data} value={periodId} onChange={setPeriodId} />
+          <select value={major} onChange={(e) => setMajor(e.target.value)}>
+            <option value="">Mọi ngành</option>
+            {data?.majors?.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
           <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
             <option value="">Mọi doanh nghiệp</option>
             {companies.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

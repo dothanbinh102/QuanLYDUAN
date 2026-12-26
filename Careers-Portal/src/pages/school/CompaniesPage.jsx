@@ -11,6 +11,13 @@ const ACTIONS = {
   SUSPENDED: [['UNSUSPEND', 'Mở khóa']],
 };
 const TABS = [['', 'Tất cả'], ['PENDING', 'Chờ xác minh'], ['NEED_INFO', 'Cần bổ sung'], ['VERIFIED', 'Đã xác minh'], ['SUSPENDED', 'Tạm khóa'], ['REJECTED', 'Từ chối']];
+const safeUrl = (u) => {
+  if (!u) return null;
+  const s = String(u).trim();
+  if (/^https?:\/\//i.test(s)) return s;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return null; // chặn javascript:, data:, ...
+  return `https://${s}`;
+};
 
 export default function CompaniesPage() {
   const [status, setStatus] = useState('PENDING');
@@ -39,7 +46,7 @@ export default function CompaniesPage() {
                   <td>{c.name}<div className="note">{c.address}</div></td>
                   <td className="mono">{c.tax_code || <span className="warn-text">Thiếu</span>}</td>
                   <td>{c.hr_name}<div className="note">{c.hr_email}</div></td>
-                  <td>{c.website ? <a href={c.website} target="_blank" rel="noreferrer">Website</a> : <span className="warn-text">Thiếu</span>}</td>
+                  <td>{safeUrl(c.website) ? <a href={safeUrl(c.website)} target="_blank" rel="noreferrer">Website</a> : <span className="warn-text">Thiếu</span>}</td>
                   <td className="mono">{dateVN(c.created_at)}</td>
                   <td>
                     <SBadge kind="company" value={c.verify_status} />

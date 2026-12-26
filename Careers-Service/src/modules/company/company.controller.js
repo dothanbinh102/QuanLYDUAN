@@ -45,6 +45,9 @@ async function notifySchool(title, body, link) {
 export async function updateProfile(req, res) {
   const { name, address, website, description, taxCode } = req.body;
   if (isBlank(name)) throw new AppError('Nhập tên doanh nghiệp');
+  if (String(name).trim().length > 200) throw new AppError('Tên doanh nghiệp tối đa 200 ký tự');
+  if (address != null && String(address).trim().length > 255) throw new AppError('Địa chỉ tối đa 255 ký tự');
+  if (website != null && String(website).trim().length > 150) throw new AppError('Website tối đa 150 ký tự');
   if (taxCode != null && String(taxCode).trim().length > 20) throw new AppError('Mã số thuế tối đa 20 ký tự');
   const cid = await companyId(req.user.id);
   await query(
@@ -165,7 +168,7 @@ export async function updateJobRequest(req, res) {
 
 export async function listApplicants(req, res) {
   res.json(await query(
-    `SELECT a.*, jr.title, u.full_name student_name, s.student_code, s.major, s.skills
+    `SELECT a.*, COALESCE(jp.title, jr.title) title, jr.job_type, u.full_name student_name, s.student_code, s.major, s.skills
      FROM applications a
      JOIN job_posts jp ON jp.id = a.post_id
      JOIN job_requests jr ON jr.id = jp.request_id
@@ -236,7 +239,7 @@ export async function scheduleInterview(req, res) {
       `SELECT iv.scheduled_at FROM interviews iv
        JOIN applications ap ON ap.id = iv.application_id
        WHERE ap.student_id = ? AND iv.result = 'PENDING'
-         AND ap.status NOT IN ('REJECTED','WITHDRAWN','DECLINED','CLOSED')
+         AND ap.status NOT IN ('REJECTED','WITHDRAWN','DECLINED','CLOSED','OFFERED','ACCEPTED')
          AND ABS(TIMESTAMPDIFF(MINUTE, iv.scheduled_at, ?)) < ?
        LIMIT 1`, [a.student_id, at, INTERVIEW_SLOT_MINUTES]);
     if (clash) throw new AppError(`Sinh viên đã có lịch phỏng vấn lúc ${clash.scheduled_at}`, 409);
@@ -306,7 +309,7 @@ export async function mentorRequestRevision(req, res) {
 export async function listInterviews(req, res) {
   res.json(await query(
     `SELECT iv.id, iv.application_id, iv.scheduled_at, iv.mode, iv.location, iv.note, iv.result,
-            a.status app_status, jr.title, u.full_name student_name, s.student_code
+            a.status app_status, COALESCE(jp.title, jr.title) title, jr.job_type, u.full_name student_name, s.student_code
      FROM interviews iv
      JOIN applications a ON a.id = iv.application_id
      JOIN job_posts jp ON jp.id = a.post_id

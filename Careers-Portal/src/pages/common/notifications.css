@@ -5,7 +5,7 @@
 .noti { display: grid; gap: 4px; width: 100%; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius);
   background: transparent; color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .noti:hover { border-color: var(--sky-deep); }
-.noti.unread { background: var(--white); border-left: 4px solid var(--sky); }
+.noti.unread { background: var(--white); border-color: var(--sky-deep); }
 .noti.unread strong { font-weight: 600; }
 .noti strong { font-weight: 400; overflow-wrap: anywhere; }
 .noti span { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }

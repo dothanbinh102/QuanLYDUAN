@@ -25,6 +25,8 @@ try {
 }
 const t = (name, fn) => test(name, { skip: !ready && 'không có MySQL' }, fn);
 
+const dayStr = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toLocaleDateString('sv-SE'); };
+
 let base, server, pool, q, school;
 before(async () => {
   if (!ready) return;
@@ -33,6 +35,18 @@ before(async () => {
   q = db.query;
   const { seedData } = await import(u('database/seed.js').href);
   await db.transaction(seedData);
+  // Điều chỉnh mốc ngày dữ liệu mẫu theo CURRENT_DATE() để test chạy ổn định ở mọi ngày (local và GitHub Actions)
+  await q(`UPDATE internship_periods SET start_date = CURDATE() - INTERVAL 100 DAY, end_date = CURDATE() - INTERVAL 10 DAY,
+           placement_deadline = CURDATE() - INTERVAL 105 DAY, wish_deadline = CURDATE() - INTERVAL 90 DAY
+           WHERE name = 'Thực tập HK1 2026-2027'`);
+  await q(`UPDATE internships i JOIN internship_periods p ON p.id = i.period_id
+           SET i.start_date = p.start_date, i.end_date = p.end_date
+           WHERE p.name = 'Thực tập HK1 2026-2027'`);
+  await q(`UPDATE internship_periods SET start_date = CURDATE() + INTERVAL 10 DAY, end_date = CURDATE() + INTERVAL 100 DAY,
+           placement_deadline = CURDATE() + INTERVAL 2 DAY, wish_deadline = CURDATE() - INTERVAL 10 DAY
+           WHERE name = 'Thực tập HK2 2026-2027'`);
+  await q(`UPDATE job_requests jr JOIN internship_periods p ON p.id = jr.period_id
+           SET jr.deadline = CURDATE() + INTERVAL 30 DAY WHERE p.name = 'Thực tập HK2 2026-2027'`);
   const app = (await import(u('src/app.js').href)).default;
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -67,12 +81,12 @@ t('401 khi chưa đăng nhập, 403 khi không phải Nhà trường', async () 
 
 // ---------- FR-02 ----------
 t('FR-02: tạo đợt, kiểm tra ngày, luồng trạng thái đợt', async () => {
-  assert.equal((await call('POST', '/school/periods', { name: 'X', startDate: '2027-05-01', endDate: '2027-04-01' })).status, 400);
+  assert.equal((await call('POST', '/school/periods', { name: 'X', startDate: dayStr(120), endDate: dayStr(90) })).status, 400);
   assert.equal((await call('POST', '/school/periods',
-    { name: 'X', startDate: '2027-05-01', endDate: '2027-08-01', placementDeadline: '2027-06-01' })).status, 400,
+    { name: 'X', startDate: dayStr(120), endDate: dayStr(210), placementDeadline: dayStr(150) })).status, 400,
   'hạn có nơi thực tập sau ngày bắt đầu');
   const r = await call('POST', '/school/periods',
-    { name: 'Đợt hè 2027', startDate: '2027-05-01', endDate: '2027-08-01', placementDeadline: '2027-04-20', wishDeadline: '2027-05-05' });
+    { name: 'Đợt hè 2027', startDate: dayStr(120), endDate: dayStr(210), placementDeadline: dayStr(110), wishDeadline: dayStr(125) });
   assert.equal(r.status, 201);
   assert.equal((await call('PATCH', `/school/periods/${r.body.id}/status`, { status: 'CLOSED' })).status, 409, 'DRAFT -> CLOSED');
   assert.equal((await call('PATCH', `/school/periods/${r.body.id}/status`, { status: 'OPEN' })).status, 200);
@@ -326,7 +340,6 @@ t('BR-20: tạo GVHD; khóa tài khoản phải có lý do, tài khoản khóa k
 });
 
 // ---------- Bổ sung: BR-19, đóng bài, hạn mức ----------
-const dayStr = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toLocaleDateString('sv-SE'); };
 
 t('BR-19: từ chối khi còn dưới 5 ngày đến hạn thì lùi hạn thêm 5 ngày làm việc; còn xa hạn thì không lùi', async () => {
   const { addBusinessDays } = await import(u('src/modules/school/school.service.js').href);

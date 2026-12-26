@@ -14,6 +14,9 @@ export const TableWrap = ({ children }) => (
 
 export const WORK_MODE = { ONSITE: 'Tại văn phòng', HYBRID: 'Kết hợp', REMOTE: 'Từ xa' };
 export const MODE_LABEL = { ONLINE: 'Trực tuyến', OFFLINE: 'Trực tiếp' };
+export const JOB_TYPE_LABEL = { INTERNSHIP: 'Thực tập', FULLTIME: 'Việc làm chính thức' };
+// BR-17 / FR-26: đơn ACCEPTED của cơ hội Việc làm hiển thị "Đã nhận việc" (HIRED)
+export const appBadge = (status, jobType) => (status === 'ACCEPTED' && jobType === 'FULLTIME' ? 'HIRED' : status);
 
 // MySQL trả chuỗi YYYY-MM-DD HH:mm:ss -> hiển thị DD/MM/YYYY như màn hình Nhà trường
 export const fmtDate = (v) => (v ? String(v).slice(0, 10).split('-').reverse().join('/') : '—');

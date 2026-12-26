@@ -140,6 +140,36 @@ scenario('NFR-06: HR đổi trạng thái đơn được ghi nhật ký', async 
   assert.deepEqual([log.actor_id, log.from_status, log.to_status], [hr()[0], 'SUBMITTED', 'REVIEWING']);
 });
 
+scenario('FR-26/BR-17 & FR-11 & FR-04: applicants/interviews trả job_type; PV cũ đã OFFERED không chặn lịch mới; kiểm tra độ dài hồ sơ', async () => {
+  // FR-04: kiểm tra độ dài name/address/website -> 400 thay vì 500
+  assert.equal((await call('PUT', '/company/profile', hr(), { name: 'a'.repeat(201) })).status, 400);
+  assert.equal((await call('PUT', '/company/profile', hr(), { name: 'Demo', address: 'a'.repeat(256) })).status, 400);
+  assert.equal((await call('PUT', '/company/profile', hr(), { name: 'Demo', website: 'https://' + 'a'.repeat(150) })).status, 400);
+
+  // FR-26: tạo bài FULLTIME + ứng viên, kiểm tra applicants & interviews trả job_type
+  const cid = (await one('SELECT company_id FROM users WHERE id = ?', [hr()[0]])).company_id;
+  const { insertId: rid } = await query(
+    `INSERT INTO job_requests (company_id, title, job_type, quantity, deadline, status)
+     VALUES (?, 'Dev Fulltime', 'FULLTIME', 2, '2099-01-01', 'APPROVED')`, [cid]);
+  const { insertId: pid } = await query(
+    "INSERT INTO job_posts (request_id, title, status) VALUES (?, 'Lập trình viên Fulltime', 'PUBLISHED')", [rid]);
+  const sv = await one("SELECT id FROM students WHERE student_code = '2280600001'");
+  const { insertId: app1 } = await query("INSERT INTO applications (post_id, student_id, status) VALUES (?, ?, 'REVIEWING')", [pid, sv.id]);
+  const slot = '2098-06-15T09:00';
+  assert.equal((await call('POST', `/company/applications/${app1}/interviews`, hr(), { scheduledAt: slot, mode: 'ONLINE' })).status, 201);
+  const apps = (await call('GET', '/company/applicants', hr())).body;
+  const foundApp = apps.find((x) => x.id === app1);
+  assert.equal(foundApp.job_type, 'FULLTIME');
+  assert.equal(foundApp.title, 'Lập trình viên Fulltime');
+  const ivs = (await call('GET', '/company/interviews', hr())).body;
+  assert.equal(ivs.find((x) => x.application_id === app1).job_type, 'FULLTIME');
+
+  // FR-11: đơn 1 đã chuyển OFFERED -> lịch PV cũ không chặn đặt lịch cùng giờ cho đơn khác của cùng SV
+  assert.equal((await call('PATCH', `/company/applications/${app1}/status`, hr(), { status: 'OFFERED' })).status, 200);
+  const appOther = await one("SELECT id FROM applications WHERE student_id = ? AND id <> ? AND status = 'REVIEWING' LIMIT 1", [sv.id, app1]);
+  assert.equal((await call('POST', `/company/applications/${appOther.id}/interviews`, hr(), { scheduledAt: slot, mode: 'OFFLINE' })).status, 201);
+});
+
 test('US-06: tình trạng tuần này – Đã nộp, Trễ, Chưa đến hạn', () => {
   // Bắt đầu Thứ 2 07/09/2026, hạn nộp Chủ nhật
   const at = (today, submittedWeeks) => weekStatus({ startDate: '2026-09-07', endDate: '2026-12-05', weekday: 7, today, submittedWeeks });

@@ -1,7 +1,8 @@
 import { Fragment, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { companyApi } from '../../api/index.js';
 import { PageHeader, useFetch, DataState } from '../../components/ui.jsx';
-import { SBadge, TableWrap, WORK_MODE, fmtDate, run } from './common.jsx';
+import { SBadge, TableWrap, WORK_MODE, JOB_TYPE_LABEL, fmtDate, run } from './common.jsx';
 
 const EMPTY = {
   title: '', jobType: 'INTERNSHIP', quantity: 1, workMode: 'ONSITE', location: '', deadline: '',
@@ -17,11 +18,14 @@ const EDITABLE = ['DRAFT', 'NEED_INFO'];
 // FR-05: tạo, lưu nháp, gửi, sửa và gửi lại khi nhà trường yêu cầu bổ sung (docs/trang-thai.md mục 2)
 export default function CompanyRequestsPage() {
   const { data, loading, error, reload } = useFetch(companyApi.jobRequests);
+  const profile = useFetch(companyApi.profile);
   const [editing, setEditing] = useState(null); // { id, status, note } – id null là yêu cầu mới
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  // US-01 / BR-01: DN chưa xác minh không gửi được yêu cầu, chỉ lưu nháp
+  const unverified = Boolean(profile.data && profile.data.verify_status !== 'VERIFIED');
 
   const start = (r) => {
     setEditing(r ? { id: r.id, status: r.status, note: r.review_note } : { id: null, status: 'DRAFT' });
@@ -41,6 +45,12 @@ export default function CompanyRequestsPage() {
       <PageHeader title="Yêu cầu tuyển dụng" sub="Gửi nhà trường duyệt trước khi đăng">
         <button className="btn primary" onClick={() => start(null)}>+ Tạo yêu cầu</button>
       </PageHeader>
+      {unverified && (
+        <div className="error-list">
+          Doanh nghiệp chưa được nhà trường xác minh nên nút Gửi tạm khóa (bạn vẫn lưu nháp được).{' '}
+          <Link to="/company/profile" style={{ color: 'inherit', fontWeight: 600 }}>Hoàn thiện hồ sơ doanh nghiệp</Link>.
+        </div>
+      )}
       {editing && (
         <form className="card form" onSubmit={(e) => { e.preventDefault(); save(false); }}>
           {editing.status === 'NEED_INFO' && <p style={{ margin: 0 }}><strong>Nhà trường cần bổ sung:</strong> {editing.note}</p>}
@@ -70,7 +80,10 @@ export default function CompanyRequestsPage() {
             <label>Người liên hệ<input required maxLength="200" placeholder="Họ tên, email hoặc số điện thoại" value={form.contactPerson} onChange={set('contactPerson')} /></label>
           </div>
           <div className="row-actions">
-            <button className="btn primary" disabled={busy}>{editing.status === 'NEED_INFO' ? 'Gửi lại' : 'Gửi'}</button>
+            <button className="btn primary" disabled={busy || unverified}
+              title={unverified ? 'Cần nhà trường xác minh hồ sơ doanh nghiệp trước khi gửi (BR-01)' : undefined}>
+              {editing.status === 'NEED_INFO' ? 'Gửi lại' : 'Gửi'}
+            </button>
             <button type="button" className="btn ghost" disabled={busy} onClick={() => save(true)}>{editing.status === 'NEED_INFO' ? 'Lưu, chưa gửi' : 'Lưu nháp'}</button>
             <button type="button" className="btn ghost" onClick={() => setEditing(null)}>Hủy</button>
           </div>
@@ -78,12 +91,14 @@ export default function CompanyRequestsPage() {
       )}
       <DataState loading={loading} error={error} empty={!data?.length}>
         <TableWrap><table className="table">
-          <thead><tr><th>Vị trí</th><th>SL</th><th>Hạn</th><th>Trạng thái</th><th>Ghi chú của trường</th><th /></tr></thead>
+          <thead><tr><th>Vị trí</th><th>Loại</th><th>SL</th><th>Hạn</th><th>Trạng thái</th><th>Ghi chú của trường</th><th /></tr></thead>
           <tbody>
             {data?.map((r) => (
               <Fragment key={r.id}>
                 <tr>
-                  <td>{r.title || <span className="muted">(Chưa đặt tên)</span>}</td><td>{r.quantity}</td><td>{fmtDate(r.deadline)}</td>
+                  <td>{r.title || <span className="muted">(Chưa đặt tên)</span>}</td>
+                  <td>{JOB_TYPE_LABEL[r.job_type] || r.job_type}</td>
+                  <td>{r.quantity}</td><td>{fmtDate(r.deadline)}</td>
                   <td><SBadge kind="request" value={r.status} /></td><td className="muted">{r.review_note}</td>
                   <td className="row-actions">
                     <button className="btn sm ghost" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Ẩn' : 'Xem'}</button>
@@ -91,9 +106,10 @@ export default function CompanyRequestsPage() {
                   </td>
                 </tr>
                 {open === r.id && (
-                  <tr><td colSpan="6" style={{ whiteSpace: 'pre-wrap' }}>
-                    {[['Mô tả', r.description], ['Yêu cầu', r.requirements], ['Hình thức', WORK_MODE[r.work_mode]],
-                      ['Địa điểm', r.location], ['Phụ cấp', r.benefits], ['Người liên hệ', r.contact_person]]
+                  <tr><td colSpan="7" style={{ whiteSpace: 'pre-wrap' }}>
+                    {[['Loại cơ hội', JOB_TYPE_LABEL[r.job_type]], ['Mô tả', r.description], ['Yêu cầu', r.requirements],
+                      ['Hình thức', WORK_MODE[r.work_mode]], ['Địa điểm', r.location], ['Phụ cấp', r.benefits],
+                      ['Người liên hệ', r.contact_person]]
                       .map(([k, v]) => <div key={k}><strong>{k}:</strong> {v || '—'}</div>)}
                   </td></tr>
                 )}

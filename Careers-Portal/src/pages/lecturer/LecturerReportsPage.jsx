@@ -13,9 +13,11 @@ export default function LecturerReportsPage() {
   const [editing, setEditing] = useState(null);
 
   const student = students.data?.find((s) => String(s.internship_id) === internshipId);
+  const clearDraft = (id) => setDrafts((d) => { const next = { ...d }; delete next[id]; return next; });
   const save = (r) => run(() => lecturerApi.comment(r.id, drafts[r.id] ?? r.lecturer_comment ?? ''), () => {
-    setEditing(null); reports.reload();
+    clearDraft(r.id); setEditing(null); reports.reload();
   });
+  const cancelEdit = (id) => { clearDraft(id); setEditing(null); };
 
   return (
     <>
@@ -51,7 +53,7 @@ export default function LecturerReportsPage() {
                         onChange={(e) => setDrafts({ ...drafts, [r.id]: e.target.value })} />
                     </label>
                     <div className="row-actions">
-                      {r.lecturer_comment && <button className="btn ghost" onClick={() => setEditing(null)}>Hủy</button>}
+                      {r.lecturer_comment && <button className="btn ghost" onClick={() => cancelEdit(r.id)}>Hủy</button>}
                       <button className="btn primary" onClick={() => save(r)}>Lưu nhận xét</button>
                     </div>
                   </>

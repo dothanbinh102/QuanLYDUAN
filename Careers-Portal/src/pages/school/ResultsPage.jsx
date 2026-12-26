@@ -42,13 +42,15 @@ export default function ResultsPage() {
             <button className="btn sm ghost" onClick={() => setHistory(null)}>Đóng</button>
           </div>
           {history.rows.length ? (
-            <table className="table">
-              <thead><tr><th>Thời điểm</th><th>Người làm</th><th>Hành động</th><th>Lý do</th></tr></thead>
-              <tbody>{history.rows.map((l) => (
-                <tr key={l.id}><td className="mono">{dateVN(l.created_at)} {String(l.created_at).slice(11, 16)}</td>
-                  <td>{l.actor_name || 'Hệ thống'}</td><td className="mono">{l.action}</td><td>{l.reason || '—'}</td></tr>
-              ))}</tbody>
-            </table>
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>Thời điểm</th><th>Người làm</th><th>Hành động</th><th>Lý do</th></tr></thead>
+                <tbody>{history.rows.map((l) => (
+                  <tr key={l.id}><td className="mono">{dateVN(l.created_at)} {String(l.created_at).slice(11, 16)}</td>
+                    <td>{l.actor_name || 'Hệ thống'}</td><td className="mono">{l.action}</td><td>{l.reason || '—'}</td></tr>
+                ))}</tbody>
+              </table>
+            </div>
           ) : <p className="note">Chưa có thao tác nào.</p>}
         </div>
       )}
