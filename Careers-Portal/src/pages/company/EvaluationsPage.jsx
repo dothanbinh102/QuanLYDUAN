@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { companyApi } from '../../api/index.js';
 import { PageHeader, useFetch, DataState } from '../../components/ui.jsx';
-import { SBadge, TableWrap, fmtDate, fmtScore, run } from './common.jsx';
+import { SBadge, TableWrap, MAX_TEXT, fmtDate, fmtScore, run, scrollToForm } from './common.jsx';
 
 // FR-22: phiếu đánh giá cuối kỳ của doanh nghiệp, nộp 1 lần cho mỗi SV.
 // Chấm từng tiêu chí 0–10 (danh sách lấy từ backend), điểm phiếu là trung bình cộng.
@@ -29,7 +29,7 @@ export default function EvaluationsPage() {
     <>
       <PageHeader title="Phiếu đánh giá" sub="Đánh giá cuối kỳ theo mẫu của Khoa, mỗi sinh viên nộp 1 lần" />
       {target && (
-        <form className="card form" onSubmit={submit}>
+        <form key={target.id} ref={scrollToForm} className="card form" onSubmit={submit}>
           <strong>{target.student_name} – {target.student_code}</strong>
           <div className="row">
             {list.map((c) => (
@@ -42,7 +42,7 @@ export default function EvaluationsPage() {
           {criteria.error && <p className="error">{criteria.error}</p>}
           <div>Điểm phiếu (trung bình cộng): <strong>{fmtScore(average)}</strong></div>
           <label>Nhận xét
-            <textarea rows="4" required value={form.comment} onChange={(e) => setForm({ ...form, comment: e.target.value })} />
+            <textarea rows="4" required maxLength={MAX_TEXT} value={form.comment} onChange={(e) => setForm({ ...form, comment: e.target.value })} />
           </label>
           <div className="row-actions">
             <button className="btn primary" disabled={!list.length}>Nộp phiếu</button>

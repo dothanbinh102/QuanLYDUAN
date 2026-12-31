@@ -170,6 +170,52 @@ scenario('FR-26/BR-17 & FR-11 & FR-04: applicants/interviews trả job_type; PV 
   assert.equal((await call('POST', `/company/applications/${appOther.id}/interviews`, hr(), { scheduledAt: slot, mode: 'OFFLINE' })).status, 201);
 });
 
+scenario('Kiểm thử giai đoạn I: dữ liệu biên trả 400 rõ ràng, không 500 hay lưu sai', async () => {
+  const long = 'a'.repeat(5001);
+  const bad = async (method, path, user, body, label) => {
+    const r = await call(method, path, user, body);
+    assert.equal(r.status, 400, `${label}: ${r.status} ${r.body.message}`);
+  };
+  // FR-05
+  for (const over of [{ quantity: 1e10 }, { deadline: '2099-02-30' }, { description: long }, { requirements: long },
+    { benefits: long }, { description: { a: 1 } }, { periodId: 999999 }]) {
+    await bad('POST', '/company/job-requests', hr(), { ...full, ...over }, Object.keys(over)[0]);
+  }
+  await bad('PUT', '/company/profile', hr(), { name: 'Demo', description: long }, 'giới thiệu'); // FR-04
+  // FR-11
+  const app = await one("SELECT a.id FROM applications a WHERE a.status IN ('REVIEWING','INTERVIEW') LIMIT 1");
+  for (const over of [{ scheduledAt: '+099999-01-01T00:00:00Z' }, { location: { a: 1 } }, { note: 'a'.repeat(256) }]) {
+    await bad('POST', `/company/applications/${app.id}/interviews`, hr(), { scheduledAt: '2097-01-01T09:00', ...over }, Object.keys(over)[0]);
+  }
+  // BR-20: mật khẩu mentor cùng mức với đăng ký và đặt lại mật khẩu
+  for (const password of ['1234567', 'a'.repeat(73)]) {
+    await bad('POST', '/company/mentors', hr(), { email: 'm.moi@fpt-demo.vn', fullName: 'Mentor Mới', password }, 'mật khẩu');
+  }
+  // FR-22, FR-23: [] và true từng bị lưu thành 0 và 1 điểm
+  const it = await interOf('sv.lan@thb.edu.vn');
+  const before = await one("SELECT score, comment FROM evaluations WHERE internship_id = ? AND type = 'LECTURER'", [it.id]);
+  for (const score of [[], true, '', ' ', null, 10.5, -1, 'x']) {
+    await bad('POST', `/lecturer/internships/${it.id}/grade`, gvAn(), { score }, `điểm ${JSON.stringify(score)}`);
+  }
+  await bad('POST', `/lecturer/internships/${it.id}/grade`, gvAn(), { score: 8, comment: long }, 'nhận xét');
+  await bad('POST', `/lecturer/internships/${it.id}/grade`, gvAn(), { score: 8, comment: { a: 1 } }, 'nhận xét');
+  assert.deepEqual(await one("SELECT score, comment FROM evaluations WHERE internship_id = ? AND type = 'LECTURER'", [it.id]), before);
+  const scores = Object.fromEntries((await call('GET', '/company/evaluation-criteria', hr())).body.map((c) => [c.key, []]));
+  await bad('POST', `/company/interns/${it.id}/evaluation`, hrBeta(), { scores, comment: 'x' }, 'phiếu');
+  const wr = await one('SELECT id FROM weekly_reports WHERE internship_id = ? LIMIT 1', [it.id]);
+  await bad('PATCH', `/lecturer/reports/${wr.id}/comment`, gvAn(), { comment: long }, 'nhận xét tuần'); // FR-19
+});
+
+scenario('FR-16: thực tập chưa có ngày riêng thì HR và mentor thấy thời gian của đợt', async () => {
+  const it = await interOf('sv.cuong@thb.edu.vn');
+  const p = await one('SELECT p.start_date s, p.end_date e, i.start_date own FROM internships i JOIN internship_periods p ON p.id = i.period_id WHERE i.id = ?', [it.id]);
+  assert.equal(p.own, null);
+  for (const [path, user] of [['/company/interns', hr()], ['/company/mentor/interns', mentor()]]) {
+    const row = (await call('GET', path, user)).body.find((x) => x.id === it.id);
+    assert.deepEqual([row.start_date, row.end_date], [p.s, p.e]);
+  }
+});
+
 test('US-06: tình trạng tuần này – Đã nộp, Trễ, Chưa đến hạn', () => {
   // Bắt đầu Thứ 2 07/09/2026, hạn nộp Chủ nhật
   const at = (today, submittedWeeks) => weekStatus({ startDate: '2026-09-07', endDate: '2026-12-05', weekday: 7, today, submittedWeeks });

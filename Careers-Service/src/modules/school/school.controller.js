@@ -402,8 +402,9 @@ export async function verifyCompany(req, res) {
       throw new AppError(`Không thể chuyển doanh nghiệp từ ${co.verify_status} sang ${to}`, 409);
     }
     await c.execute('UPDATE companies SET verify_status = ?, verify_note = ? WHERE id = ?', [to, reason, co.id]);
-    if (action === 'VERIFY') {
-      // BR-20: kích hoạt tài khoản HR khi doanh nghiệp được xác minh
+    if (action === 'VERIFY' || action === 'NEED_INFO') {
+      // BR-20: kích hoạt tài khoản HR khi doanh nghiệp được xác minh, hoặc khi cần bổ sung để HR
+      // đăng nhập sửa hồ sơ (vẫn chưa gửi được yêu cầu tuyển dụng – BR-01)
       await c.execute('UPDATE users SET is_active = 1 WHERE id = ?', [co.owner_user_id]);
     }
     if (action === 'SUSPEND') {

@@ -23,6 +23,10 @@ export const fmtDate = (v) => (v ? String(v).slice(0, 10).split('-').reverse().j
 export const fmtDateTime = (v) => (v ? `${String(v).slice(11, 16)} ${fmtDate(v)}` : '—');
 export const fmtScore = (v) => (v == null ? '—' : Number(v).toFixed(2).replace(/\.?0+$/, ''));
 
+// Form mở ở đầu trang: cuộn tới để người dùng bấm nút ở cuối bảng vẫn thấy
+export const scrollToForm = (el) => el?.scrollIntoView({ block: 'nearest' });
+export const MAX_TEXT = 5000; // khớp giới hạn ở backend
+
 // Gọi API, báo lỗi bằng alert, trả về true nếu thành công
 export async function run(fn, done) {
   try { await fn(); if (done) done(); return true; } catch (e) { alert(e.message); return false; }

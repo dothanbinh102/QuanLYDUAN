@@ -90,7 +90,7 @@ test('401/403 theo vai trò cho API màn hình mới', async () => {
 
 test('BR-20: HR tạo mentor – kiểm tra dữ liệu, gắn đúng doanh nghiệp', async () => {
   reset();
-  const ok = { fullName: 'Mentor Mới', email: 'Moi@Demo.vn', password: '123456' };
+  const ok = { fullName: 'Mentor Mới', email: 'Moi@Demo.vn', password: '12345678' };
   for (const bad of [{ ...ok, email: 'abc' }, { ...ok, fullName: ' ' }, { ...ok, password: '123' }]) {
     assert.equal((await call('POST', '/company/mentors', HR1, bad)).status, 400);
   }
@@ -104,7 +104,7 @@ test('BR-20: HR tạo mentor – kiểm tra dữ liệu, gắn đúng doanh nghi
 
 test('BR-20: email mentor trùng -> 409', async () => {
   reset(); S.users[5].email = 'trung@demo.vn';
-  assert.equal((await call('POST', '/company/mentors', HR1, { fullName: 'A', email: 'trung@demo.vn', password: '123456' })).status, 409);
+  assert.equal((await call('POST', '/company/mentors', HR1, { fullName: 'A', email: 'trung@demo.vn', password: '12345678' })).status, 409);
 });
 
 test('BR-20: khóa mentor DN khác -> 403; không phải mentor -> 404; khóa/mở khóa được', async () => {

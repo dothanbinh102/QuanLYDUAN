@@ -1,9 +1,10 @@
 import { createHmac } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { query } from '../../config/db.js';
+import { query, transaction } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { AppError } from '../../utils/AppError.js';
+import { audit, safeNotify } from '../school/school.service.js';
 import { sessionVersion } from './session.js';
 
 const sign = (u) => jwt.sign({
@@ -68,18 +69,52 @@ export function logout(req, res) {
   res.status(204).end();
 }
 
-// Doanh nghiệp tự đăng ký -> trạng thái chờ trường xác minh
+const clean = (v) => (typeof v === 'string' ? v.trim() : '');
+
+// FR-04: doanh nghiệp tự đăng ký -> Chờ xác minh. BR-20: tài khoản HR chỉ được kích hoạt
+// khi nhà trường xác minh hoặc yêu cầu bổ sung (verifyCompany), nên tạo ra ở trạng thái chưa đăng nhập được.
 export async function registerCompany(req, res) {
-  const { email, password, fullName, companyName, taxCode, address } = req.body;
-  if (!email || !password || !companyName) throw new AppError('Thiếu thông tin bắt buộc');
+  const body = req.body || {};
+  const { password } = body;
+  const email = clean(body.email).toLowerCase();
+  const fullName = clean(body.fullName);
+  const companyName = clean(body.companyName);
+  const taxCode = clean(body.taxCode);
+  const address = clean(body.address);
+  const website = clean(body.website);
+
+  // BR-01: mã số thuế và người liên hệ là căn cứ để nhà trường xác minh
+  if (!email || !password || !fullName || !companyName || !taxCode) {
+    throw new AppError('Nhập đủ email, mật khẩu, người liên hệ, tên doanh nghiệp và mã số thuế');
+  }
+  if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError('Email không hợp lệ');
+  if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+    throw new AppError('Mật khẩu phải có ít nhất 8 ký tự và tối đa 72 byte');
+  }
+  for (const [label, value, max] of [
+    ['Người liên hệ', fullName, 100], ['Tên doanh nghiệp', companyName, 200], ['Mã số thuế', taxCode, 20],
+    ['Địa chỉ', address, 255], ['Website', website, 150],
+  ]) if (value.length > max) throw new AppError(`${label} tối đa ${max} ký tự`);
+
   const hash = await bcrypt.hash(password, 10);
-  const u = await query(
-    "INSERT INTO users (email, password_hash, full_name, role) VALUES (?,?,?, 'COMPANY')",
-    [email, hash, fullName || companyName]);
-  const c = await query(
-    'INSERT INTO companies (owner_user_id, name, tax_code, address) VALUES (?,?,?,?)',
-    [u.insertId, companyName, taxCode || null, address || null]);
-  await query('UPDATE users SET company_id = ? WHERE id = ?', [c.insertId, u.insertId]);
+  try {
+    await transaction(async (conn) => {
+      const [u] = await conn.execute(
+        "INSERT INTO users (email, password_hash, full_name, role, is_active) VALUES (?,?,?, 'COMPANY', 0)",
+        [email, hash, fullName]);
+      const [c] = await conn.execute(
+        'INSERT INTO companies (owner_user_id, name, tax_code, address, website) VALUES (?,?,?,?,?)',
+        [u.insertId, companyName, taxCode, address || null, website || null]);
+      await conn.execute('UPDATE users SET company_id = ? WHERE id = ?', [c.insertId, u.insertId]);
+      await audit(conn, u.insertId, 'COMPANY_REGISTER', 'company', c.insertId, null, 'PENDING');
+    });
+  } catch (e) {
+    if (e.code !== 'ER_DUP_ENTRY') throw e;
+    throw new AppError(/tax_code/.test(e.message) ? 'Mã số thuế này đã được đăng ký' : 'Email này đã được đăng ký', 409);
+  }
+
+  const school = await query("SELECT id FROM users WHERE role = 'SCHOOL' AND is_active = 1");
+  school.forEach((u) => safeNotify(u.id, 'Doanh nghiệp mới chờ xác minh', companyName, '/school/companies'));
   res.status(201).json({ message: 'Đăng ký thành công, chờ nhà trường xác minh' });
 }
 

@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { companyApi } from '../../api/index.js';
 import { PageHeader, useFetch, DataState } from '../../components/ui.jsx';
-import { SBadge, TableWrap, WORK_MODE, JOB_TYPE_LABEL, fmtDate, run } from './common.jsx';
+import { SBadge, TableWrap, WORK_MODE, JOB_TYPE_LABEL, MAX_TEXT, fmtDate, run, scrollToForm } from './common.jsx';
 
 const EMPTY = {
   title: '', jobType: 'INTERNSHIP', quantity: 1, workMode: 'ONSITE', location: '', deadline: '',
@@ -13,6 +13,10 @@ const toForm = (r) => ({
   location: r.location || '', deadline: (r.deadline || '').slice(0, 10), benefits: r.benefits || '',
   description: r.description || '', requirements: r.requirements || '', contactPerson: r.contact_person || '',
 });
+const BLOCKED = {
+  PENDING: 'Doanh nghiệp đang chờ nhà trường xác minh.', NEED_INFO: 'Nhà trường yêu cầu bổ sung hồ sơ doanh nghiệp.',
+  REJECTED: 'Hồ sơ doanh nghiệp đã bị từ chối.', SUSPENDED: 'Doanh nghiệp đang bị tạm khóa.',
+};
 const EDITABLE = ['DRAFT', 'NEED_INFO'];
 
 // FR-05: tạo, lưu nháp, gửi, sửa và gửi lại khi nhà trường yêu cầu bổ sung (docs/trang-thai.md mục 2)
@@ -47,12 +51,14 @@ export default function CompanyRequestsPage() {
       </PageHeader>
       {unverified && (
         <div className="error-list">
-          Doanh nghiệp chưa được nhà trường xác minh nên nút Gửi tạm khóa (bạn vẫn lưu nháp được).{' '}
-          <Link to="/company/profile" style={{ color: 'inherit', fontWeight: 600 }}>Hoàn thiện hồ sơ doanh nghiệp</Link>.
+          {BLOCKED[profile.data.verify_status]} Nút Gửi tạm khóa, bạn vẫn lưu nháp được.{' '}
+          <Link to="/company/profile" style={{ color: 'inherit', fontWeight: 600 }}>
+            {profile.data.verify_status === 'NEED_INFO' ? 'Hoàn thiện hồ sơ doanh nghiệp' : 'Xem hồ sơ doanh nghiệp'}
+          </Link>.
         </div>
       )}
       {editing && (
-        <form className="card form" onSubmit={(e) => { e.preventDefault(); save(false); }}>
+        <form key={editing.id ?? 'new'} ref={scrollToForm} className="card form" onSubmit={(e) => { e.preventDefault(); save(false); }}>
           {editing.status === 'NEED_INFO' && <p style={{ margin: 0 }}><strong>Nhà trường cần bổ sung:</strong> {editing.note}</p>}
           <div className="row">
             <label>Vị trí<input required maxLength="200" value={form.title} onChange={set('title')} /></label>
@@ -62,7 +68,7 @@ export default function CompanyRequestsPage() {
                 <option value="FULLTIME">Việc làm chính thức</option>
               </select>
             </label>
-            <label>Số lượng<input type="number" min="1" step="1" required value={form.quantity} onChange={set('quantity')} /></label>
+            <label>Số lượng<input type="number" min="1" max="9999" step="1" required value={form.quantity} onChange={set('quantity')} /></label>
           </div>
           <div className="row">
             <label>Hình thức
@@ -73,10 +79,10 @@ export default function CompanyRequestsPage() {
             <label>Địa điểm<input required maxLength="200" value={form.location} onChange={set('location')} /></label>
             <label>Hạn nộp<input type="date" required value={form.deadline} onChange={set('deadline')} /></label>
           </div>
-          <label>Mô tả công việc<textarea rows="3" required value={form.description} onChange={set('description')} /></label>
-          <label>Yêu cầu<textarea rows="3" required value={form.requirements} onChange={set('requirements')} /></label>
+          <label>Mô tả công việc<textarea rows="3" required maxLength={MAX_TEXT} value={form.description} onChange={set('description')} /></label>
+          <label>Yêu cầu<textarea rows="3" required maxLength={MAX_TEXT} value={form.requirements} onChange={set('requirements')} /></label>
           <div className="row">
-            <label>Phụ cấp<input required placeholder="Ví dụ: 3.000.000 đ/tháng hoặc Thỏa thuận" value={form.benefits} onChange={set('benefits')} /></label>
+            <label>Phụ cấp<input required maxLength={MAX_TEXT} placeholder="Ví dụ: 3.000.000 đ/tháng hoặc Thỏa thuận" value={form.benefits} onChange={set('benefits')} /></label>
             <label>Người liên hệ<input required maxLength="200" placeholder="Họ tên, email hoặc số điện thoại" value={form.contactPerson} onChange={set('contactPerson')} /></label>
           </div>
           <div className="row-actions">

@@ -53,16 +53,16 @@ export default function MentorReportsPage() {
           </label>
         </PageHeader>
         <DataState loading={reports.loading} error={reports.error} empty={!rows.length}>
-          <div style={{ display: 'grid', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12 }}>
             {rows.map((r) => (
-              <article key={r.id} className="card" style={{ display: 'grid', gap: 10 }}>
+              <article key={r.id} className="card" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                   <strong>{r.student_name} – Tuần {r.week_no}</strong>
                   <span className="muted">Nộp {fmtDateTime(r.submitted_at)}</span>
                 </div>
-                <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{r.content}</p>
+                <p style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.content}</p>
                 {r.file_url && <a href={r.file_url} target="_blank" rel="noreferrer">Tệp đính kèm</a>}
-                {r.lecturer_comment && <p className="muted" style={{ margin: 0 }}>GVHD: {r.lecturer_comment}</p>}
+                {r.lecturer_comment && <p className="muted" style={{ margin: 0, overflowWrap: 'anywhere' }}>GVHD: {r.lecturer_comment}</p>}
                 {r.mentor_confirmed ? (
                   <div><span className="badge ok">Đã xác nhận</span>{r.mentor_note && <span className="muted"> – {r.mentor_note}</span>}</div>
                 ) : (

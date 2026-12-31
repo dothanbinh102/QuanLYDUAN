@@ -1,7 +1,14 @@
 import { query, transaction } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { getSettings, safeNotify } from '../school/school.service.js';
+import { parseScore } from '../company/evaluation.criteria.js';
 import { weekStatus } from './lecturer.week.js';
+
+// Cột TEXT của MySQL chỉ chứa 65.535 byte: chặn trước để báo lỗi rõ thay vì 500
+const MAX_COMMENT = 5000;
+const checkLength = (s) => {
+  if (s.length > MAX_COMMENT) throw new AppError(`Nhận xét tối đa ${MAX_COMMENT} ký tự`);
+};
 
 async function lecturerId(userId) {
   const [l] = await query('SELECT id FROM lecturers WHERE user_id = ?', [userId]);
@@ -71,6 +78,7 @@ export async function reportsOf(req, res) {
 export async function commentReport(req, res) {
   const comment = typeof req.body.comment === 'string' ? req.body.comment.trim() : '';
   if (!comment) throw new AppError('Nhập nội dung nhận xét');
+  checkLength(comment);
   const [wr] = await query(
     `SELECT w.internship_id, w.week_no, s.user_id student_user_id FROM weekly_reports w
      JOIN internships i ON i.id = w.internship_id JOIN students s ON s.id = i.student_id WHERE w.id = ?`, [req.params.id]);
@@ -83,10 +91,11 @@ export async function commentReport(req, res) {
 
 // FR-23
 export async function gradeFinal(req, res) {
-  const { comment } = req.body;
-  const raw = req.body.score;
-  const score = raw === '' || raw == null ? NaN : Number(raw);
-  if (!Number.isFinite(score) || score < 0 || score > 10) throw new AppError('Điểm từ 0 đến 10');
+  const score = parseScore(req.body.score);
+  if (Number.isNaN(score)) throw new AppError('Điểm từ 0 đến 10');
+  if (req.body.comment != null && typeof req.body.comment !== 'string') throw new AppError('Nhận xét không hợp lệ');
+  const comment = (req.body.comment ?? '').trim();
+  checkLength(comment);
   const it = await ownInternship(req.user.id, req.params.internshipId); // BR-16
   await transaction(async (conn) => {
     // BR-15: đã chốt thì khóa điểm; khóa dòng để không sửa điểm cùng lúc nhà trường chốt

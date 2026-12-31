@@ -9,7 +9,7 @@ Ký hiệu: **→** là bước chuyển hợp lệ, cột "Ai" là vai trò đ�
 |---|---|---|---|
 | (mới) | Chờ xác minh | HR | Đăng ký hồ sơ |
 | Chờ xác minh | Đã xác minh | Nhà trường | Kích hoạt tài khoản HR (BR-20) |
-| Chờ xác minh | Cần bổ sung | Nhà trường | Bắt buộc lý do |
+| Chờ xác minh | Cần bổ sung | Nhà trường | Bắt buộc lý do; kích hoạt tài khoản HR để đăng nhập sửa hồ sơ (BR-20) |
 | Cần bổ sung | Chờ xác minh | HR | Gửi lại sau khi bổ sung |
 | Chờ xác minh | Từ chối | Nhà trường | Bắt buộc lý do |
 | Đã xác minh | Tạm khóa | Nhà trường | Bài đang mở → Tạm dừng; đơn và thực tập giữ nguyên |

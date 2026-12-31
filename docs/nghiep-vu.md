@@ -160,7 +160,7 @@ Có 20 quy tắc; mỗi quy tắc phải thành ít nhất 1 test case. Giá tr�
 | BR-17 | (Should) Cơ hội loại Việc làm dừng ở trạng thái “Đã nhận việc”, không có GVHD hay báo cáo tuần và không tính vào BR-08. | F2, F3 |
 | BR-18 | Nhà trường có thể tạm khóa doanh nghiệp; khi đó bài đang mở chuyển “Tạm dừng”, đơn và thực tập đang diễn ra giữ nguyên. | F1, F2 |
 | BR-19 | Khai báo nơi thực tập ngoài hệ thống phải nộp trước hạn có nơi thực tập, kèm giấy tiếp nhận của doanh nghiệp. Khoa xác nhận hoặc từ chối trong tối đa 3 ngày làm việc (tham số), từ chối phải có lý do. Bị từ chối khi còn dưới 5 ngày đến hạn thì hạn của sinh viên đó được lùi thêm 5 ngày làm việc (tham số). | F3 |
-| BR-20 | Tài khoản: Khoa tạo tài khoản sinh viên (qua FR-03) và GVHD; HR tự đăng ký và được kích hoạt khi doanh nghiệp được xác minh; HR tạo và khóa tài khoản mentor của chính doanh nghiệp mình. Mọi người dùng doanh nghiệp gắn với đúng 1 doanh nghiệp, làm căn cứ cho BR-16. Đặt lại mật khẩu qua link email hết hạn sau 30 phút (tham số). Tài khoản bị khóa không đăng nhập được nhưng dữ liệu giữ nguyên; Khoa khóa được mọi tài khoản. | Tất cả |
+| BR-20 | Tài khoản: Khoa tạo tài khoản sinh viên (qua FR-03) và GVHD; HR tự đăng ký và được kích hoạt khi doanh nghiệp được xác minh hoặc được yêu cầu bổ sung hồ sơ (để đăng nhập sửa, chưa gửi được yêu cầu tuyển dụng); HR tạo và khóa tài khoản mentor của chính doanh nghiệp mình. Mọi người dùng doanh nghiệp gắn với đúng 1 doanh nghiệp, làm căn cứ cho BR-16. Đặt lại mật khẩu qua link email hết hạn sau 30 phút (tham số). Tài khoản bị khóa không đăng nhập được nhưng dữ liệu giữ nguyên; Khoa khóa được mọi tài khoản. | Tất cả |
 
 ## 7. Yêu cầu chức năng
 

@@ -20,6 +20,7 @@ import StudentProfilePage from '../pages/student/StudentProfilePage.jsx';
 import StudentInternshipPage from '../pages/student/StudentInternshipPage.jsx';
 import StudentReportsPage from '../pages/student/StudentReportsPage.jsx';
 // Doanh nghiệp + GVHD (TV3)
+import RegisterCompanyPage from '../pages/company/RegisterCompanyPage.jsx';
 import CompanyRequestsPage from '../pages/company/CompanyRequestsPage.jsx';
 import ApplicantsPage from '../pages/company/ApplicantsPage.jsx';
 import CompanyProfilePage from '../pages/company/CompanyProfilePage.jsx';
@@ -36,6 +37,7 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<PasswordResetPage key="request" />} />
+      <Route path="/register-company" element={<RegisterCompanyPage />} />
       <Route path="/reset-password" element={<PasswordResetPage key="reset" reset />} />
 
       <Route element={<ProtectedRoute roles={['SCHOOL']} />}>

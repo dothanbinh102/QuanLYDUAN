@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { lecturerApi } from '../../api/index.js';
 import { PageHeader, useFetch, DataState } from '../../components/ui.jsx';
-import { SBadge, TableWrap, fmtScore, run } from '../company/common.jsx';
+import { SBadge, TableWrap, MAX_TEXT, fmtScore, run, scrollToForm } from '../company/common.jsx';
 
 // FR-23: GVHD chấm báo cáo cuối cho SV mình (BR-16). Điểm tổng hợp và chốt do nhà trường (BR-14, BR-15).
 export default function LecturerGradingPage() {
@@ -22,7 +22,7 @@ export default function LecturerGradingPage() {
     <>
       <PageHeader title="Chấm báo cáo cuối" sub="Điểm GVHD từ 0 đến 10; nhà trường tổng hợp với điểm doanh nghiệp và chốt kết quả" />
       {target && (
-        <form className="card form" onSubmit={submit}>
+        <form key={target.internship_id} ref={scrollToForm} className="card form" onSubmit={submit}>
           <strong>{target.student_name} – {target.student_code}</strong>
           <div className="row">
             <label>Điểm báo cáo cuối (0–10)
@@ -31,7 +31,7 @@ export default function LecturerGradingPage() {
             </label>
           </div>
           <label>Nhận xét
-            <textarea rows="3" value={form.comment} onChange={(e) => setForm({ ...form, comment: e.target.value })} />
+            <textarea rows="3" maxLength={MAX_TEXT} value={form.comment} onChange={(e) => setForm({ ...form, comment: e.target.value })} />
           </label>
           <div className="row-actions">
             <button className="btn primary">Lưu điểm</button>

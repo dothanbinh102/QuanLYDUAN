@@ -43,7 +43,7 @@ export default function InternsPage() {
                   <td><SBadge kind="internship" value={i.status} /></td>
                   <td>
                     {i.status === 'ACTIVE' ? (
-                      <select value={i.mentor_user_id || ''} onChange={(e) => assign(i.id, e.target.value)}>
+                      <select style={{ minWidth: 160 }} value={i.mentor_user_id || ''} onChange={(e) => assign(i.id, e.target.value)}>
                         <option value="" disabled>Chọn mentor…</option>
                         {i.mentor_user_id && !activeMentors.some((m) => m.id === i.mentor_user_id) && (
                           <option value={i.mentor_user_id} disabled>{i.mentor_name} (đã khóa)</option>
@@ -68,7 +68,7 @@ export default function InternsPage() {
             <div className="row">
               <label>Họ tên<input required maxLength="120" value={form.fullName} onChange={set('fullName')} /></label>
               <label>Email<input required type="email" maxLength="120" value={form.email} onChange={set('email')} /></label>
-              <label>Mật khẩu tạm<input required type="password" minLength="6" autoComplete="new-password" value={form.password} onChange={set('password')} /></label>
+              <label>Mật khẩu tạm<input required type="password" minLength="8" maxLength="72" autoComplete="new-password" value={form.password} onChange={set('password')} /></label>
             </div>
             <p className="muted" style={{ margin: 0 }}>Gửi mật khẩu tạm cho mentor qua kênh riêng, không gửi kèm email tài khoản trong cùng tin nhắn.</p>
             <div className="row-actions">

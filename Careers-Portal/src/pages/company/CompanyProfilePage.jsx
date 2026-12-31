@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { companyApi } from '../../api/index.js';
 import { PageHeader, useFetch, DataState } from '../../components/ui.jsx';
-import { SBadge, run } from './common.jsx';
+import { SBadge, MAX_TEXT, run } from './common.jsx';
 
 const NOTICE = {
   PENDING: 'Hồ sơ đang chờ nhà trường xác minh. Bạn lưu nháp được yêu cầu tuyển dụng, xác minh xong mới gửi được.',
@@ -57,7 +57,7 @@ export default function CompanyProfilePage() {
               <label>Địa chỉ<input maxLength="255" value={form.address} onChange={set('address')} /></label>
               <label>Website<input maxLength="150" value={form.website} onChange={set('website')} /></label>
             </div>
-            <label>Giới thiệu<textarea rows="4" value={form.description} onChange={set('description')} /></label>
+            <label>Giới thiệu<textarea rows="4" maxLength={MAX_TEXT} value={form.description} onChange={set('description')} /></label>
             <div className="row-actions">
               {data.verify_status === 'NEED_INFO' && <button className="btn primary" value="resend" disabled={saving}>Lưu và gửi lại</button>}
               <button className={`btn ${data.verify_status === 'NEED_INFO' ? 'ghost' : 'primary'}`} value="save" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu hồ sơ'}</button>

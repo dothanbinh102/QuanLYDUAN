@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import { query, transaction } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { audit, safeNotify } from '../school/school.service.js';
-import { EVALUATION_CRITERIA } from './evaluation.criteria.js';
+import { EVALUATION_CRITERIA, parseScore } from './evaluation.criteria.js';
 
 // Thời lượng một buổi phỏng vấn để kiểm tra trùng giờ (FR-11) – tham số, không viết cứng
 const INTERVIEW_SLOT_MINUTES = Number(process.env.INTERVIEW_SLOT_MINUTES || 60);
@@ -35,6 +35,12 @@ export async function getProfile(req, res) {
 
 const isBlank = (v) => v == null || String(v).trim() === '';
 const text = (v) => (isBlank(v) ? null : String(v).trim());
+// Cột TEXT của MySQL chỉ chứa 65.535 byte: chặn trước để báo lỗi rõ thay vì 500
+const MAX_TEXT = 5000;
+const checkText = (v, label) => {
+  if (v != null && typeof v !== 'string') throw new AppError(`${label} không hợp lệ`);
+  if ((v ?? '').trim().length > MAX_TEXT) throw new AppError(`${label} tối đa ${MAX_TEXT} ký tự`);
+};
 
 async function notifySchool(title, body, link) {
   const school = await query("SELECT id FROM users WHERE role = 'SCHOOL' AND is_active = 1");
@@ -49,6 +55,7 @@ export async function updateProfile(req, res) {
   if (address != null && String(address).trim().length > 255) throw new AppError('Địa chỉ tối đa 255 ký tự');
   if (website != null && String(website).trim().length > 150) throw new AppError('Website tối đa 150 ký tự');
   if (taxCode != null && String(taxCode).trim().length > 20) throw new AppError('Mã số thuế tối đa 20 ký tự');
+  checkText(description, 'Giới thiệu');
   const cid = await companyId(req.user.id);
   await query(
     `UPDATE companies SET name = ?, address = ?, website = ?, description = ?,
@@ -80,18 +87,24 @@ export async function listJobRequests(req, res) {
 const JOB_TYPES = ['INTERNSHIP', 'FULLTIME'];
 const WORK_MODES = ['ONSITE', 'HYBRID', 'REMOTE'];
 const todayLocal = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD theo giờ máy chủ
-const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v ?? '') && !Number.isNaN(Date.parse(v));
+// So lại chuỗi để loại ngày không có thật như 30/02
+const isDate = (v) => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+};
+const MAX_QUANTITY = 9999;
 
 // Đọc form yêu cầu tuyển dụng. submit = true: kiểm tra đủ trường (BR-03); lưu nháp thì chưa kiểm tra đủ.
 function readJobRequest(body, submit) {
   const { title, jobType, workMode, deadline, periodId } = body;
   const qty = Number(body.quantity);
-  const qtyOk = Number.isInteger(qty) && qty >= 1;
+  const qtyOk = Number.isInteger(qty) && qty >= 1 && qty <= MAX_QUANTITY;
   if (submit) {
     const missing = [];
     if (isBlank(title)) missing.push('vị trí');
     if (!JOB_TYPES.includes(jobType)) missing.push('loại cơ hội');
-    if (!qtyOk) missing.push('số lượng (số nguyên ≥ 1)');
+    if (!qtyOk) missing.push(`số lượng (số nguyên từ 1 đến ${MAX_QUANTITY})`);
     if (isBlank(body.description)) missing.push('mô tả');
     if (isBlank(body.requirements)) missing.push('yêu cầu');
     if (!WORK_MODES.includes(workMode)) missing.push('hình thức');
@@ -105,6 +118,9 @@ function readJobRequest(body, submit) {
   for (const [v, label] of [[title, 'Vị trí'], [body.location, 'Địa điểm'], [body.contactPerson, 'Người liên hệ']]) {
     if (String(v ?? '').trim().length > 200) throw new AppError(`${label} tối đa 200 ký tự`);
   }
+  checkText(body.description, 'Mô tả');
+  checkText(body.requirements, 'Yêu cầu');
+  checkText(body.benefits, 'Phụ cấp');
   // Thứ tự khớp REQUEST_COLUMNS
   return [periodId || null, text(title) ?? '', JOB_TYPES.includes(jobType) ? jobType : 'INTERNSHIP', qtyOk ? qty : 1,
     text(body.description), WORK_MODES.includes(workMode) ? workMode : null, text(body.requirements),
@@ -118,6 +134,11 @@ async function requireVerified(cid) {
   const [co] = await query('SELECT verify_status FROM companies WHERE id = ?', [cid]);
   if (co?.verify_status !== 'VERIFIED') throw new AppError('Doanh nghiệp chưa được nhà trường xác minh', 403);
 }
+async function checkPeriod(periodId) {
+  if (periodId == null) return;
+  const [p] = await query('SELECT id FROM internship_periods WHERE id = ?', [periodId]);
+  if (!p) throw new AppError('Đợt thực tập không tồn tại');
+}
 const notifyNewRequest = (title) => notifySchool('Có yêu cầu tuyển dụng mới', title, '/school/job-requests'); // US-01
 
 // FR-05: tạo yêu cầu; draft = true thì lưu Nháp
@@ -126,6 +147,7 @@ export async function createJobRequest(req, res) {
   const submit = req.body.draft !== true;
   if (submit) await requireVerified(cid);
   const values = readJobRequest(req.body, submit);
+  await checkPeriod(values[0]);
   const status = submit ? 'SUBMITTED' : 'DRAFT';
 
   const id = await transaction(async (conn) => {
@@ -144,6 +166,7 @@ export async function updateJobRequest(req, res) {
   const cid = await companyId(req.user.id);
   const submit = req.body.draft !== true;
   if (submit) await requireVerified(cid);
+  await checkPeriod(req.body.periodId || null);
 
   const values = await transaction(async (conn) => {
     const [[jr]] = await conn.execute(
@@ -216,12 +239,17 @@ const toMysqlDateTime = (d) =>
 
 // FR-11: đặt lịch phỏng vấn, kiểm tra trùng giờ của sinh viên
 export async function scheduleInterview(req, res) {
-  const { scheduledAt, mode = 'ONLINE', location, note } = req.body;
+  const { scheduledAt, mode = 'ONLINE' } = req.body;
+  checkText(req.body.location, 'Địa điểm');
+  checkText(req.body.note, 'Ghi chú');
+  const location = text(req.body.location);
+  const note = text(req.body.note);
   const when = scheduledAt ? new Date(scheduledAt) : null;
   if (!when || Number.isNaN(when.getTime())) throw new AppError('Chọn thời gian phỏng vấn');
+  if (when.getFullYear() > 9999) throw new AppError('Thời gian phỏng vấn không hợp lệ');
   if (when <= new Date()) throw new AppError('Thời gian phỏng vấn phải ở tương lai');
   if (!['ONLINE', 'OFFLINE'].includes(mode)) throw new AppError('Hình thức phỏng vấn không hợp lệ');
-  if (String(location || '').length > 255 || String(note || '').length > 255) {
+  if ((location || '').length > 255 || (note || '').length > 255) {
     throw new AppError('Địa điểm và ghi chú tối đa 255 ký tự');
   }
   const at = toMysqlDateTime(when);
@@ -246,7 +274,7 @@ export async function scheduleInterview(req, res) {
 
     await conn.execute(
       'INSERT INTO interviews (application_id, scheduled_at, mode, location, note) VALUES (?,?,?,?,?)',
-      [a.id, at, mode, location || null, note || null]);
+      [a.id, at, mode, location, note]);
     if (a.status === 'REVIEWING') {
       await conn.execute("UPDATE applications SET status = 'INTERVIEW' WHERE id = ?", [a.id]);
       await audit(conn, req.user.id, 'APPLICATION_INTERVIEW', 'applications', a.id, a.status, 'INTERVIEW', `Phỏng vấn lúc ${at}`);
@@ -322,7 +350,7 @@ export async function listInterviews(req, res) {
 
 // ---------------- HR: tài khoản mentor (BR-20) ----------------
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD = Number(process.env.MIN_PASSWORD_LENGTH || 6);
+const MIN_PASSWORD = Number(process.env.MIN_PASSWORD_LENGTH || 8);
 
 export async function listMentors(req, res) {
   res.json(await query(
@@ -339,6 +367,7 @@ export async function createMentor(req, res) {
   if (!EMAIL_RE.test(email) || email.length > 120) throw new AppError('Email không hợp lệ');
   if (!fullName || fullName.length > 120) throw new AppError('Nhập họ tên (tối đa 120 ký tự)');
   if (password.length < MIN_PASSWORD) throw new AppError(`Mật khẩu tối thiểu ${MIN_PASSWORD} ký tự`);
+  if (Buffer.byteLength(password, 'utf8') > 72) throw new AppError('Mật khẩu tối đa 72 byte'); // giới hạn của bcrypt
   const hash = await bcrypt.hash(password, 10);
   // Email trùng -> ER_DUP_ENTRY -> 409 (errorHandler)
   const r = await query(
@@ -361,13 +390,14 @@ export async function setMentorActive(req, res) {
 // ---------------- HR: thực tập sinh (FR-16) ----------------
 export async function listInterns(req, res) {
   res.json(await query(
-    `SELECT i.id, i.status, i.start_date, i.end_date, i.mentor_user_id, mu.full_name mentor_name,
+    `SELECT i.id, i.status, COALESCE(i.start_date, p.start_date) start_date, COALESCE(i.end_date, p.end_date) end_date, i.mentor_user_id, mu.full_name mentor_name,
             u.full_name student_name, s.student_code, s.major, COALESCE(i.position, jr.title) position,
             ev.score company_score, ev.criteria company_criteria, ev.comment company_comment, ev.created_at evaluated_at
      FROM internships i
      JOIN students s ON s.id = i.student_id
      JOIN users u ON u.id = s.user_id
      LEFT JOIN users mu ON mu.id = i.mentor_user_id
+     LEFT JOIN internship_periods p ON p.id = i.period_id
      LEFT JOIN applications a ON a.id = i.application_id
      LEFT JOIN job_posts jp ON jp.id = a.post_id
      LEFT JOIN job_requests jr ON jr.id = jp.request_id
@@ -407,12 +437,12 @@ export const evaluationCriteria = async (req, res) => res.json(EVALUATION_CRITER
 // FR-22: phiếu đánh giá của doanh nghiệp, nộp 1 lần (ma trận mục 4). scores = { [key tiêu chí]: 0–10 }
 export async function submitEvaluation(req, res) {
   const criteria = EVALUATION_CRITERIA.map(({ key, label }) => {
-    const raw = req.body.scores?.[key];
-    const score = isBlank(raw) ? NaN : Number(raw);
-    if (!Number.isFinite(score) || score < 0 || score > 10) throw new AppError(`Điểm "${label}" phải từ 0 đến 10`);
+    const score = parseScore(req.body.scores?.[key]);
+    if (Number.isNaN(score)) throw new AppError(`Điểm "${label}" phải từ 0 đến 10`);
     return { key, label, score };
   });
   const total = Math.round(criteria.reduce((sum, c) => sum + c.score, 0) / criteria.length * 100) / 100;
+  checkText(req.body.comment, 'Nhận xét');
   const comment = text(req.body.comment);
   if (!comment) throw new AppError('Nhập nhận xét');
   const cid = await companyId(req.user.id);
@@ -435,7 +465,7 @@ export async function submitEvaluation(req, res) {
 // ---------------- Mentor: SV được giao kèm (FR-16, BR-16) ----------------
 export async function mentorInterns(req, res) {
   res.json(await query(
-    `SELECT i.id, i.status, i.start_date, i.end_date, u.full_name student_name, u.email,
+    `SELECT i.id, i.status, COALESCE(i.start_date, p.start_date) start_date, COALESCE(i.end_date, p.end_date) end_date, u.full_name student_name, u.email,
             s.student_code, s.major, s.phone, COALESCE(i.position, jr.title) position,
             (SELECT COUNT(*) FROM weekly_reports w WHERE w.internship_id = i.id) report_count,
             (SELECT COUNT(*) FROM weekly_reports w WHERE w.internship_id = i.id AND w.mentor_confirmed = 0
@@ -443,6 +473,7 @@ export async function mentorInterns(req, res) {
      FROM internships i
      JOIN students s ON s.id = i.student_id
      JOIN users u ON u.id = s.user_id
+     LEFT JOIN internship_periods p ON p.id = i.period_id
      LEFT JOIN applications a ON a.id = i.application_id
      LEFT JOIN job_posts jp ON jp.id = a.post_id
      LEFT JOIN job_requests jr ON jr.id = jp.request_id

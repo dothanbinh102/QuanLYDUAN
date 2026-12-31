@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { companyApi } from '../../api/index.js';
 import { PageHeader, useFetch, DataState, Badge } from '../../components/ui.jsx';
-import { TableWrap, JOB_TYPE_LABEL, appBadge } from './common.jsx';
+import { TableWrap, JOB_TYPE_LABEL, appBadge, scrollToForm } from './common.jsx';
 
 // Bước chuyển HR được làm, khớp HR_TRANSITIONS ở backend (docs/trang-thai.md mục 4).
 // Mời phỏng vấn đi qua form đặt lịch (FR-11).
@@ -11,25 +11,33 @@ const NEXT = {
   INTERVIEW: [['OFFERED', 'Trúng tuyển'], ['REJECTED', 'Không đạt']],
 };
 const CAN_SCHEDULE = ['REVIEWING', 'INTERVIEW'];
+const CV_LINK_MS = 14 * 60 * 1000; // link ký hết hạn sau 15 phút (NFR-02): hiện lại nút Xem CV trước đó
 const EMPTY_SLOT = { scheduledAt: '', mode: 'ONLINE', location: '', note: '' };
 
 export default function ApplicantsPage() {
   const { data, loading, error, reload } = useFetch(companyApi.applicants);
-  const [slotFor, setSlotFor] = useState(null); // id đơn đang mở form đặt lịch
+  const [slotFor, setSlotFor] = useState(null); // đơn đang mở form đặt lịch
+  const [busy, setBusy] = useState(false);
   const [slot, setSlot] = useState(EMPTY_SLOT);
   const [cv, setCv] = useState({}); // id đơn -> link tải CV
 
-  const setStatus = async (id, s) => {
-    try { await companyApi.setStatus(id, s); reload(); } catch (err) { alert(err.message); }
+  const setStatus = async (a, s) => {
+    // Kết quả là bước không quay lại được (docs/trang-thai.md mục 4) và SV nhận thông báo ngay
+    const label = NEXT[a.status].find(([v]) => v === s)[1];
+    if (s !== 'REVIEWING' && !window.confirm(`Gửi kết quả "${label}" cho ${a.student_name}? Không đổi lại được.`)) return;
+    try { await companyApi.setStatus(a.id, s); reload(); } catch (err) { alert(err.message); }
   };
   // FR-10: CV bản nộp kèm đơn, chỉ DN nhận đơn mở được (BR-16)
   const getCv = async (id) => {
-    try { const link = await companyApi.cvLink(id); setCv((c) => ({ ...c, [id]: link })); } catch (err) { alert(err.message); }
+    try { const link = await companyApi.cvLink(id); setCv((c) => ({ ...c, [id]: link }));
+      setTimeout(() => setCv((c) => ({ ...c, [id]: undefined })), CV_LINK_MS); } catch (err) { alert(err.message); }
   };
-  const openSchedule = (id) => { setSlotFor(id); setSlot(EMPTY_SLOT); };
+  const openSchedule = (a) => { setSlotFor(a); setSlot(EMPTY_SLOT); };
   const submitSchedule = async (e) => {
     e.preventDefault();
-    try { await companyApi.schedule(slotFor, slot); setSlotFor(null); reload(); } catch (err) { alert(err.message); }
+    setBusy(true);
+    try { await companyApi.schedule(slotFor.id, slot); setSlotFor(null); reload(); } catch (err) { alert(err.message); }
+    setBusy(false);
   };
   const set = (k) => (e) => setSlot({ ...slot, [k]: e.target.value });
 
@@ -37,7 +45,8 @@ export default function ApplicantsPage() {
     <>
       <PageHeader title="Ứng viên" />
       {slotFor && (
-        <form className="card form" onSubmit={submitSchedule}>
+        <form key={slotFor.id} ref={scrollToForm} className="card form" onSubmit={submitSchedule}>
+          <strong>Mời phỏng vấn: {slotFor.student_name} – {slotFor.title}</strong>
           <div className="row">
             <label>Thời gian<input type="datetime-local" required value={slot.scheduledAt} onChange={set('scheduledAt')} /></label>
             <label>Hình thức
@@ -50,7 +59,7 @@ export default function ApplicantsPage() {
           </div>
           <label>Ghi chú<input maxLength="255" value={slot.note} onChange={set('note')} /></label>
           <div className="row-actions">
-            <button className="btn primary">Đặt lịch</button>
+            <button className="btn primary" disabled={busy}>Đặt lịch</button>
             <button type="button" className="btn ghost" onClick={() => setSlotFor(null)}>Hủy</button>
           </div>
         </form>
@@ -77,10 +86,10 @@ export default function ApplicantsPage() {
                 <td><Badge value={appBadge(a.status, a.job_type)} /></td>
                 <td className="row-actions">
                   {CAN_SCHEDULE.includes(a.status) && (
-                    <button className="btn ghost" onClick={() => openSchedule(a.id)}>Mời phỏng vấn</button>
+                    <button className="btn ghost" onClick={() => openSchedule(a)}>Mời phỏng vấn</button>
                   )}
                   {NEXT[a.status] && (
-                    <select value="" onChange={(e) => e.target.value && setStatus(a.id, e.target.value)}>
+                    <select value="" onChange={(e) => e.target.value && setStatus(a, e.target.value)}>
                       <option value="">Cập nhật…</option>
                       {NEXT[a.status].map(([v, label]) => <option key={v} value={v}>{label}</option>)}
                     </select>
